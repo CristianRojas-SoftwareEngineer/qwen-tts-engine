@@ -132,10 +132,10 @@ impl ValidatedTtsRequest {
             .as_object()
             .ok_or_else(|| "el cuerpo JSON debe ser un objeto".to_string())?;
 
-        // Lista estricta de campos: `rate` solo en `/v1/tts` y `chunk_frames` solo en streaming.
+        // Lista estricta de campos: `rate` en ambas rutas y `chunk_frames` solo en streaming.
         for key in obj.keys() {
             let known = COMMON_FIELDS.contains(&key.as_str())
-                || (!is_stream && key == "rate")
+                || key == "rate"
                 || (is_stream && key == "chunk_frames");
             if !known {
                 return Err(format!("campo desconocido '{key}'"));
@@ -206,12 +206,9 @@ impl ValidatedTtsRequest {
 
         let volume =
             extract_opt_in_range(obj, "volume", &VOLUME_RANGE)?.unwrap_or(req_defaults.volume);
-        // En streaming `rate` es siempre 1: la ruta no admite el campo.
-        let rate = if is_stream {
-            1.0
-        } else {
-            extract_opt_in_range(obj, "rate", &RATE_RANGE)?.unwrap_or(req_defaults.rate)
-        };
+        // `rate` se admite en ambas rutas, acotado al rango compartido.
+        let rate =
+            extract_opt_in_range(obj, "rate", &RATE_RANGE)?.unwrap_or(req_defaults.rate);
 
         // chunk_frames (acotado a MIN_CHUNK_FRAMES..=MAX_CHUNK_FRAMES; sin valor, DEFAULT_CHUNK_FRAMES)
         let chunk_frames = if is_stream {
@@ -296,7 +293,10 @@ mod tests {
 
     #[test]
     fn test_route_specific_fields() {
-        assert!(parse(r#"{"text":"Hi.","rate":1.2}"#, true).is_err());
+        // `rate` se admite en ambas rutas y conserva su valor; fuera de rango se rechaza.
+        let streamed = parse(r#"{"text":"Hi.","rate":1.2}"#, true).unwrap();
+        assert!((streamed.rate - 1.2).abs() < 1e-6);
+        assert!(parse(r#"{"text":"Hi.","rate":0.1}"#, true).is_err());
         assert!(parse(r#"{"text":"Hi.","chunk_frames":4}"#, false).is_err());
         assert!(parse(r#"{"text":"Hi.","rate":1.2}"#, false).is_ok());
         assert!(parse(r#"{"text":"Hi.","chunk_frames":4}"#, true).is_ok());

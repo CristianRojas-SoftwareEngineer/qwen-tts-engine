@@ -26,87 +26,245 @@ pub fn apply_gain(samples: &mut [f32], gain: f32) {
     }
 }
 
-/// Estiramiento temporal preservando el tono mediante WSOLA (`--rate`).
-pub fn time_stretch(input: &[f32], rate: f32) -> Vec<f32> {
-    let rate = if !rate.is_finite() || rate <= 0.0 {
-        1.0
-    } else {
-        rate.clamp(0.25, 4.0)
-    };
-    let n_in = input.len();
-    if (rate - 1.0).abs() < f32::EPSILON || n_in == 0 {
-        return input.to_vec();
-    }
-    let n = 1024usize.min(n_in);
-    if n < 16 {
-        return input.to_vec();
-    }
-    let hs = n / 2;
-    let tol = n / 4;
+fn hann_window(n: usize) -> Vec<f32> {
     let mut win = vec![0.0f32; n];
     for (i, w) in win.iter_mut().enumerate() {
-        *w = 0.5f32
-            * (1.0f32 - (2.0f32 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos());
+        *w = 0.5f32 * (1.0f32 - (2.0f32 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos());
     }
-    let cap = ((n_in as f64) / (rate as f64)) as usize + 2 * n + 16;
-    let mut o = vec![0.0f32; cap];
-    let mut wsum = vec![0.0f32; cap];
+    win
+}
 
-    let ha = (hs as f64) * (rate as f64);
-    let mut xs = 0usize;
-    let mut oy = 0usize;
-    let mut nominal = 0.0f64;
+/// Etapa incremental de estiramiento temporal WSOLA: produce el mismo resultado que
+/// procesar el audio completo, pero aceptando muestras por trozos y emitiendo cada salto
+/// de salida cuando su solapamiento está cerrado. Para decidir la siguiente ventana se
+/// exigen las candidatas completas de la búsqueda, así que la anticipación de entrada es
+/// de hasta `1024 + 256 + 512·rate` muestras.
+pub struct StretchStage {
+    rate: f32,
+    bypass: bool,
+    ha: f64,
+    n: usize,
+    hs: usize,
+    tol: usize,
+    win: Vec<f32>,
+    in_buf: Vec<f32>,
+    in_base: usize,
+    out_buf: Vec<f32>,
+    wsum_buf: Vec<f32>,
+    out_base: usize,
+    xs: usize,
+    oy: usize,
+    nominal: f64,
+    added: bool,
+    done: bool,
+    finished: bool,
+    emitted: usize,
+}
 
-    while xs + n <= n_in && oy + n <= cap {
-        for i in 0..n {
-            o[oy + i] += input[xs + i] * win[i];
-            wsum[oy + i] += win[i];
-        }
-        let tstart = xs + hs;
-        nominal += ha;
-        let center = (nominal + 0.5) as isize;
-        let next: isize = if tstart + n > n_in {
-            center
+impl StretchStage {
+    pub fn new(rate: f32) -> Self {
+        let rate = if !rate.is_finite() || rate <= 0.0 {
+            1.0
         } else {
-            let mut best_d = 0isize;
-            let mut best = -1e300f64;
-            for d in -(tol as isize)..=(tol as isize) {
-                let s = center + d;
-                if s < 0 || (s as usize) + n > n_in {
-                    continue;
+            rate.clamp(0.25, 4.0)
+        };
+        let n = 1024usize;
+        let hs = n / 2;
+        Self {
+            rate,
+            bypass: (rate - 1.0).abs() < f32::EPSILON,
+            ha: hs as f64 * rate as f64,
+            n,
+            hs,
+            tol: n / 4,
+            win: hann_window(n),
+            in_buf: Vec::new(),
+            in_base: 0,
+            out_buf: Vec::new(),
+            wsum_buf: Vec::new(),
+            out_base: 0,
+            xs: 0,
+            oy: 0,
+            nominal: 0.0,
+            added: false,
+            done: false,
+            finished: false,
+            emitted: 0,
+        }
+    }
+
+    /// Alimenta muestras y devuelve las de salida que ya pueden cerrarse.
+    pub fn push(&mut self, samples: &[f32]) -> Vec<f32> {
+        if self.finished {
+            return Vec::new();
+        }
+        if self.bypass {
+            return samples.to_vec();
+        }
+        self.in_buf.extend_from_slice(samples);
+        let mut out = Vec::new();
+        self.process(false, &mut out);
+        out
+    }
+
+    /// Cierra la entrada: reproduce el fin del proceso por lotes y vacía el colchón.
+    pub fn finish(&mut self) -> Vec<f32> {
+        if self.finished {
+            return Vec::new();
+        }
+        self.finished = true;
+        if self.bypass {
+            return Vec::new();
+        }
+        let total = self.total_in();
+        if total < 16 {
+            return self.in_buf.clone();
+        }
+        if total < self.n && self.emitted == 0 && !self.added {
+            // Sin ninguna ventana cerrada aún, la geometría por lotes es la de la entrada completa.
+            self.n = total;
+            self.hs = total / 2;
+            self.tol = total / 4;
+            self.win = hann_window(total);
+            self.ha = self.hs as f64 * self.rate as f64;
+        }
+        let mut out = Vec::new();
+        self.process(true, &mut out);
+        let final_len = self.oy + self.n;
+        self.emit_until(final_len, &mut out);
+        self.in_buf.clear();
+        self.out_buf.clear();
+        self.wsum_buf.clear();
+        out
+    }
+
+    fn total_in(&self) -> usize {
+        self.in_base + self.in_buf.len()
+    }
+
+    fn input_at(&self, abs: usize) -> f32 {
+        self.in_buf[abs - self.in_base]
+    }
+
+    fn ensure_out(&mut self, end_abs: usize) {
+        let end_idx = end_abs - self.out_base;
+        if end_idx > self.out_buf.len() {
+            self.out_buf.resize(end_idx, 0.0);
+            self.wsum_buf.resize(end_idx, 0.0);
+        }
+    }
+
+    fn emit_until(&mut self, until: usize, out: &mut Vec<f32>) {
+        if until <= self.emitted {
+            return;
+        }
+        self.ensure_out(until);
+        for abs in self.emitted..until {
+            let idx = abs - self.out_base;
+            if self.wsum_buf[idx] > 1e-6 {
+                self.out_buf[idx] /= self.wsum_buf[idx];
+            }
+            out.push(self.out_buf[idx]);
+        }
+        self.emitted = until;
+    }
+
+    fn drain_output(&mut self) {
+        if self.emitted > self.out_base {
+            let d = self.emitted - self.out_base;
+            self.out_buf.drain(..d);
+            self.wsum_buf.drain(..d);
+            self.out_base = self.emitted;
+        }
+    }
+
+    fn drain_input(&mut self) {
+        let keep = self.xs.saturating_sub(2 * self.tol);
+        if keep > self.in_base {
+            let d = keep - self.in_base;
+            self.in_buf.drain(..d);
+            self.in_base = keep;
+        }
+    }
+
+    fn process(&mut self, end: bool, out: &mut Vec<f32>) {
+        loop {
+            if self.done || self.xs + self.n > self.total_in() {
+                break;
+            }
+            if !self.added {
+                self.ensure_out(self.oy + self.n);
+                for i in 0..self.n {
+                    let idx = (self.oy + i) - self.out_base;
+                    let acc = self.input_at(self.xs + i) * self.win[i];
+                    self.out_buf[idx] += acc;
+                    self.wsum_buf[idx] += self.win[i];
                 }
-                let su = s as usize;
-                let mut num = 0.0f64;
-                let mut en = 0.0f64;
-                for i in 0..n {
-                    let a = input[su + i] as f64;
-                    num += a * (input[tstart + i] as f64);
-                    en += a * a;
+                self.added = true;
+                // Este salto ya tiene todas sus contribuciones: la ventana siguiente
+                // empieza justo donde termina.
+                self.emit_until(self.oy + self.hs, out);
+                self.drain_output();
+            }
+            let tstart = self.xs + self.hs;
+            let nominal_next = self.nominal + self.ha;
+            let center = (nominal_next + 0.5) as isize;
+            if !end {
+                // Sin fin de entrada no se decide: falta la ventana de correlación o
+                // alguna candidata completa de la búsqueda.
+                if tstart + self.n > self.total_in() {
+                    break;
                 }
-                let score = num / (en.sqrt() + 1e-9);
-                if score > best {
-                    best = score;
-                    best_d = d;
+                if center + self.tol as isize + self.n as isize > self.total_in() as isize {
+                    break;
                 }
             }
-            center + best_d
-        };
-        let next = next.max(0) as usize;
-        if next + n > n_in {
-            break;
+            let next: isize = if tstart + self.n > self.total_in() {
+                center
+            } else {
+                let mut best_d = 0isize;
+                let mut best = -1e300f64;
+                for d in -(self.tol as isize)..=(self.tol as isize) {
+                    let s = center + d;
+                    if s < 0 || (s as usize) + self.n > self.total_in() {
+                        continue;
+                    }
+                    let su = s as usize;
+                    let mut num = 0.0f64;
+                    let mut en = 0.0f64;
+                    for i in 0..self.n {
+                        let a = self.input_at(su + i) as f64;
+                        num += a * (self.input_at(tstart + i) as f64);
+                        en += a * a;
+                    }
+                    let score = num / (en.sqrt() + 1e-9);
+                    if score > best {
+                        best = score;
+                        best_d = d;
+                    }
+                }
+                center + best_d
+            };
+            self.nominal = nominal_next;
+            let next = next.max(0) as usize;
+            if next + self.n > self.total_in() {
+                self.done = true;
+                break;
+            }
+            self.xs = next;
+            self.oy += self.hs;
+            self.added = false;
+            self.drain_input();
         }
-        xs = next;
-        oy += hs;
     }
+}
 
-    let total = (oy + n).min(cap);
-    for i in 0..total {
-        if wsum[i] > 1e-6 {
-            o[i] /= wsum[i];
-        }
-    }
-    o.truncate(total);
-    o
+/// Estiramiento temporal preservando el tono mediante WSOLA (`--rate`), sobre la etapa incremental.
+pub fn time_stretch(input: &[f32], rate: f32) -> Vec<f32> {
+    let mut stage = StretchStage::new(rate);
+    let mut out = stage.push(input);
+    out.extend(stage.finish());
+    out
 }
 
 pub fn encode_wav_bytes(samples: &[f32]) -> Vec<u8> {
@@ -252,6 +410,52 @@ impl AudioSink for MemorySink {
 
     fn finish(&mut self) -> Result<(), EngineError> {
         Ok(())
+    }
+}
+
+/// Destino envolvente que aplica la etapa de estirado y reenvía al destino interno.
+/// El umbral de paso conserva el de `plain_buffer`: un ritmo a 10⁻⁴ de la unidad o menos
+/// no estira; el resto lo sanea la propia etapa.
+pub struct StretchSink<'a> {
+    stage: StretchStage,
+    dest: &'a mut (dyn AudioSink + Send),
+    written: usize,
+}
+
+impl<'a> StretchSink<'a> {
+    pub fn new(rate: f32, dest: &'a mut (dyn AudioSink + Send)) -> Self {
+        let effective = if (rate - 1.0).abs() <= 1e-4 { 1.0 } else { rate };
+        Self {
+            stage: StretchStage::new(effective),
+            dest,
+            written: 0,
+        }
+    }
+
+    /// Muestras entregadas al destino interno tras el estirado.
+    pub fn written(&self) -> usize {
+        self.written
+    }
+
+    fn forward(&mut self, out: &[f32]) -> Result<(), EngineError> {
+        if !out.is_empty() {
+            self.dest.write_samples(out)?;
+            self.written += out.len();
+        }
+        Ok(())
+    }
+}
+
+impl AudioSink for StretchSink<'_> {
+    fn write_samples(&mut self, samples: &[f32]) -> Result<(), EngineError> {
+        let out = self.stage.push(samples);
+        self.forward(&out)
+    }
+
+    fn finish(&mut self) -> Result<(), EngineError> {
+        let out = self.stage.finish();
+        self.forward(&out)?;
+        self.dest.finish()
     }
 }
 
@@ -447,153 +651,6 @@ pub fn read_wav_24khz(path: &Path) -> Result<Vec<f32>, EngineError> {
         .collect())
 }
 
-/// Filtro pasa-altos Butterworth de 2.º orden a 70 Hz (24 kHz) para eliminar *DC offset*
-/// y retumbo sub-grave antes de medir energía o calcular el espectrograma mel.
-fn highpass_70hz(samples: &mut [f32]) {
-    let w0 = 2.0f64 * std::f64::consts::PI * 70.0 / (SAMPLE_RATE as f64);
-    let cos_w0 = w0.cos();
-    let alpha = w0.sin() / std::f64::consts::SQRT_2;
-    let a0 = 1.0 + alpha;
-    let b0 = ((1.0 + cos_w0) * 0.5) / a0;
-    let b1 = -(1.0 + cos_w0) / a0;
-    let b2 = b0;
-    let a1 = (-2.0 * cos_w0) / a0;
-    let a2 = (1.0 - alpha) / a0;
-
-    let mut z1 = 0.0f64;
-    let mut z2 = 0.0f64;
-    for s in samples.iter_mut() {
-        let x = *s as f64;
-        let y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        *s = y as f32;
-    }
-}
-
-/// Recorta silencios inicial y final y compacta pausas internas largas (> 260 ms → 100 ms)
-/// con un fundido cruzado de 5 ms en cada unión.
-fn compact_silences(audio: &mut Vec<f32>, silent: bool) {
-    let n = audio.len();
-    let win = (SAMPLE_RATE / 50).max(1); // 20 ms = 480 muestras
-    if n < SAMPLE_RATE || n < win * 4 {
-        return;
-    }
-    let sum: f64 = audio.iter().map(|&v| (v as f64) * (v as f64)).sum();
-    let global_rms = (sum / (n as f64)).sqrt() as f32;
-    if global_rms <= 0.0 {
-        return;
-    }
-    let thresh = (0.18f32 * global_rms).max(0.004f32);
-    let n_wins = n / win;
-    let active: Vec<bool> = (0..n_wins)
-        .map(|w| {
-            let start = w * win;
-            let s: f64 = audio[start..start + win]
-                .iter()
-                .map(|&v| (v as f64) * (v as f64))
-                .sum();
-            ((s / (win as f64)).sqrt() as f32) >= thresh
-        })
-        .collect();
-
-    let Some(first_active) = active.iter().position(|&a| a) else {
-        return;
-    };
-    let last_active = active.iter().rposition(|&a| a).unwrap_or(first_active);
-
-    // Margen de 40 ms al inicio y 60 ms al final.
-    let start_win = first_active.saturating_sub(2);
-    let end_win = (last_active + 3).min(n_wins);
-
-    const MAX_INTERNAL_SILENCE_WINS: usize = 13; // 260 ms
-    const KEEP_HEAD_WINS: usize = 2; // 40 ms
-    const KEEP_TAIL_WINS: usize = 3; // 60 ms
-    let xfade = (SAMPLE_RATE / 200).min(win / 2); // 5 ms = 120 muestras
-
-    let mut out = Vec::with_capacity(n);
-    let mut w = start_win;
-    while w < end_win {
-        if active[w] {
-            let end_sample = if w + 1 == n_wins { n } else { (w + 1) * win };
-            out.extend_from_slice(&audio[w * win..end_sample]);
-            w += 1;
-            continue;
-        }
-        let run_start = w;
-        while w < end_win && !active[w] {
-            w += 1;
-        }
-        let run_len = w - run_start;
-        if run_len <= MAX_INTERNAL_SILENCE_WINS {
-            let end_sample = if w == n_wins { n } else { w * win };
-            out.extend_from_slice(&audio[run_start * win..end_sample]);
-        } else {
-            // Conservar 40 ms tras el tramo previo, fundir 5 ms y conservar 60 ms antes del siguiente.
-            let head_end = (run_start + KEEP_HEAD_WINS) * win;
-            out.extend_from_slice(&audio[run_start * win..head_end]);
-            let tail_start = (w - KEEP_TAIL_WINS) * win;
-            let tail_end = if w == n_wins { n } else { w * win };
-            let fade_len = xfade.min(out.len()).min(tail_end - tail_start);
-            let out_base = out.len() - fade_len;
-            for i in 0..fade_len {
-                let t = (i as f32) / (fade_len as f32);
-                out[out_base + i] = out[out_base + i] * (1.0 - t) + audio[tail_start + i] * t;
-            }
-            out.extend_from_slice(&audio[tail_start + fade_len..tail_end]);
-        }
-    }
-
-    if out.len() >= SAMPLE_RATE && out.len() < n {
-        if !silent {
-            eprintln!(
-                "  Clonación de voz: silencios limpiados ({:.2}s -> {:.2}s)",
-                n as f32 / (SAMPLE_RATE as f32),
-                out.len() as f32 / (SAMPLE_RATE as f32)
-            );
-        }
-        *audio = out;
-    }
-}
-
-/// Normaliza el RMS del audio de referencia hacia -20 dBFS (`0.1`) respetando un techo de pico
-/// de -1 dBFS (`0.89`) y un límite de ganancia de +26 dB (`20.0`).
-fn normalize_ref_rms(audio: &mut [f32], silent: bool) {
-    if audio.is_empty() {
-        return;
-    }
-    let sum: f64 = audio.iter().map(|&v| (v as f64) * (v as f64)).sum();
-    let rms = (sum / (audio.len() as f64)).sqrt() as f32;
-    let peak = audio.iter().fold(0.0f32, |m, &v| m.max(v.abs()));
-    if rms < 1e-6 || peak < 1e-6 {
-        return;
-    }
-    const TARGET_RMS: f32 = 0.1;
-    const MAX_PEAK: f32 = 0.89;
-    const MAX_GAIN: f32 = 20.0;
-    let gain = (TARGET_RMS / rms).min(MAX_PEAK / peak).min(MAX_GAIN);
-    if (gain - 1.0).abs() <= 0.02 {
-        return;
-    }
-    apply_gain(audio, gain);
-    if !silent {
-        eprintln!(
-            "  Clonación de voz: nivel normalizado (ganancia x{gain:.2}, RMS {rms:.4} -> {:.4})",
-            rms * gain
-        );
-    }
-}
-
-/// Preprocesa el audio de referencia (24 kHz mono) antes de extraer el x-vector:
-/// 1. Filtro pasa-altos a 70 Hz (elimina *DC offset* y retumbo sub-grave).
-/// 2. Recorte de silencios inicial/final y compactación de pausas internas largas (> 260 ms).
-/// 3. Normalización de nivel RMS hacia -20 dBFS con límite de pico a -1 dBFS.
-pub fn preprocess_ref_audio(audio: &mut Vec<f32>, silent: bool) {
-    highpass_70hz(audio);
-    compact_silences(audio, silent);
-    normalize_ref_rms(audio, silent);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,6 +733,87 @@ mod tests {
             // La suma solapada normalizada es una media ponderada de muestras de la entrada.
             let peak = out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
             assert!(peak.is_finite() && peak <= 0.5 + 1e-6, "rate {rate}: pico {peak}");
+        }
+    }
+
+    #[test]
+    fn stretch_stage_matches_batch_for_any_chunking() {
+        let input = sine_220(3);
+        for rate in [0.75f32, 1.5, 0.5, 2.0] {
+            let expected = time_stretch(&input, rate);
+            for chunk in [1usize, 997, 1920, 100_000] {
+                let mut stage = StretchStage::new(rate);
+                let mut out = Vec::new();
+                for part in input.chunks(chunk) {
+                    out.extend(stage.push(part));
+                }
+                out.extend(stage.finish());
+                assert_eq!(out, expected, "rate {rate} con trozos de {chunk}");
+            }
+        }
+    }
+
+    #[test]
+    fn stretch_stage_lookahead_at_design_rate() {
+        let input = sine_220(1);
+        let mut stage = StretchStage::new(0.75);
+        assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
+        assert_eq!(
+            stage.push(&input[1023..1024]).len(),
+            512,
+            "la primera ventana cierra el primer salto"
+        );
+        assert!(
+            stage.push(&input[1024..1663]).is_empty(),
+            "la búsqueda siguiente aún no tiene todas las candidatas"
+        );
+        assert_eq!(
+            stage.push(&input[1663..1664]).len(),
+            512,
+            "con 1664 muestras de entrada se decide y cierra el segundo salto"
+        );
+    }
+
+    #[test]
+    fn stretch_stage_short_inputs_match_batch() {
+        let mut stage = StretchStage::new(0.5);
+        let short: Vec<f32> = (0..15).map(|i| i as f32 * 0.01).collect();
+        let mut out = stage.push(&short);
+        out.extend(stage.finish());
+        assert_eq!(out, short, "menos de 16 muestras pasa intacto");
+
+        let full = sine_220(1);
+        let input = &full[..100];
+        let mut stage = StretchStage::new(0.5);
+        let mut out = stage.push(input);
+        out.extend(stage.finish());
+        assert_eq!(out, time_stretch(input, 0.5), "con menos de una ventana rige la geometría por lotes");
+    }
+
+    /// Medición de §5.3 del documento de revisión del tempo: se ejecuta a mano con
+    /// `cargo test -p qwen-engine time_stretch_stage_timing_report --release -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "medición de tiempos: ejecutar explícitamente con --ignored"]
+    fn time_stretch_stage_timing_report() {
+        let input = sine_220(32);
+        for rate in [0.741f32, 1.5] {
+            let mut times = Vec::new();
+            let mut out_len = 0usize;
+            for _ in 0..5 {
+                let t0 = std::time::Instant::now();
+                let mut stage = StretchStage::new(rate);
+                let mut out = stage.push(&input);
+                out.extend(stage.finish());
+                times.push(t0.elapsed().as_secs_f64());
+                out_len = out.len();
+            }
+            times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            eprintln!(
+                "rate {rate}: salida {:.3}s, mediana {:.4}s ({:.4}s por segundo de salida)",
+                out_len as f64 / SAMPLE_RATE as f64,
+                times[2],
+                times[2] / (out_len as f64 / SAMPLE_RATE as f64)
+            );
         }
     }
 

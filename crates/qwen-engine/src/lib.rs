@@ -23,7 +23,7 @@ pub mod voice;
 pub mod voice_clone;
 
 pub use audio::{
-    encode_wav_bytes, preprocess_ref_audio, read_wav_24khz, write_wav, AudioSink, EdgeRampSink,
+    encode_wav_bytes, read_wav_24khz, write_wav, AudioSink, EdgeRampSink,
     MemorySink, PcmWrite, StdoutWriter,
 };
 pub use error::EngineError;

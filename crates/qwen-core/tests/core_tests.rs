@@ -212,37 +212,39 @@ fn qvoice_emb() -> Vec<f32> {
     (0..1024).map(|i| ((i % 37) as f32 - 18.0) * 0.01).collect()
 }
 
-/// Bytes de un `.qvoice` v6 escritos a mano, para probar el lector sin pasar por el escritor.
-fn qvoice_v6_bytes(lang_id: u32) -> Vec<u8> {
+/// Bytes de un `.qvoice` v7 escritos a mano, para probar el lector sin pasar por el escritor.
+fn qvoice_v7_bytes(lang_id: u32, compensation_rate: f32) -> Vec<u8> {
     let mut b = Vec::new();
     b.extend_from_slice(b"QVCE");
-    b.extend_from_slice(&6u32.to_le_bytes());
+    b.extend_from_slice(&7u32.to_le_bytes());
     b.extend_from_slice(&1024u32.to_le_bytes());
     for v in qvoice_emb() {
         b.extend_from_slice(&v.to_le_bytes());
     }
     b.extend_from_slice(&lang_id.to_le_bytes());
+    b.extend_from_slice(&compensation_rate.to_le_bytes());
     b
 }
 
 fn read_qvoice_bytes(name: &str, bytes: &[u8]) -> Result<QVoiceFile, qwen_core::CoreError> {
-    let dir = TestDir::new(&format!("qwen_core_qv6_{name}"));
-    let path = dir.path().join(format!("qwen_core_qv6_{name}.qvoice"));
+    let dir = TestDir::new(&format!("qwen_core_qv_{name}"));
+    let path = dir.path().join(format!("qwen_core_qv_{name}.qvoice"));
     std::fs::write(&path, bytes).unwrap();
     QVoiceFile::read_from_file(&path)
 }
 
 #[test]
-fn test_qvoice_v6_roundtrip_with_and_without_language() {
-    // Sin idioma (lang_id 0): tamaño exacto 4112
+fn test_qvoice_v7_roundtrip_with_and_without_language() {
+    // Sin idioma (lang_id 0): tamaño exacto 4116
     let plain = QVoiceFile {
         speaker_embedding: qvoice_emb(),
         lang_id: 0,
+        compensation_rate: 0.75,
     };
-    let dir = TestDir::new("qwen_core_qv6_roundtrip");
-    let p1 = dir.path().join("qwen_core_qv6_rt_plain.qvoice");
+    let dir = TestDir::new("qwen_core_qv7_roundtrip");
+    let p1 = dir.path().join("qwen_core_qv7_rt_plain.qvoice");
     plain.write_to_file(&p1).unwrap();
-    assert_eq!(std::fs::metadata(&p1).unwrap().len() as usize, 4112);
+    assert_eq!(std::fs::metadata(&p1).unwrap().len() as usize, 4116);
     let back = QVoiceFile::read_from_file(&p1).unwrap();
     assert_eq!(back, plain);
 
@@ -250,36 +252,46 @@ fn test_qvoice_v6_roundtrip_with_and_without_language() {
     let with_lang = QVoiceFile {
         speaker_embedding: qvoice_emb(),
         lang_id: 2054,
+        compensation_rate: 0.8,
     };
-    let p2 = dir.path().join("qwen_core_qv6_rt_lang.qvoice");
+    let p2 = dir.path().join("qwen_core_qv7_rt_lang.qvoice");
     with_lang.write_to_file(&p2).unwrap();
-    assert_eq!(std::fs::metadata(&p2).unwrap().len() as usize, 4112);
+    assert_eq!(std::fs::metadata(&p2).unwrap().len() as usize, 4116);
     let back = QVoiceFile::read_from_file(&p2).unwrap();
     assert_eq!(back, with_lang);
 
-    // El escritor y el lector manual coinciden byte a byte
-    let p3 = dir.path().join("qwen_core_qv6_rt_hand.qvoice");
+    // El escritor y los bytes v7 escritos a mano coinciden byte a byte
+    let p3 = dir.path().join("qwen_core_qv7_rt_hand.qvoice");
     with_lang.write_to_file(&p3).unwrap();
-    assert_eq!(std::fs::read(&p3).unwrap(), qvoice_v6_bytes(2054));
+    assert_eq!(std::fs::read(&p3).unwrap(), qvoice_v7_bytes(2054, 0.8));
 }
 
 #[test]
-fn test_qvoice_v6_rejects_invalid_files() {
-    let good = qvoice_v6_bytes(2050);
-    assert_eq!(good.len(), 4112);
+fn test_qvoice_rejects_invalid_files() {
+    let good = qvoice_v7_bytes(2050, 0.75);
+    assert_eq!(good.len(), 4116);
     assert!(read_qvoice_bytes("good", &good).is_ok());
 
-    // Un archivo v5 (u otra versión) se rechaza con un mensaje que pide clonar de nuevo
+    // Una compensación no positiva en un v7 se rechaza
+    let err = read_qvoice_bytes("bad_comp", &qvoice_v7_bytes(2050, 0.0))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("compensation_rate"),
+        "se obtuvo: {err}"
+    );
+
+    // Un archivo de otra versión se rechaza pidiendo clonar de nuevo
     let mut old = good.clone();
     let old_version = 5u32;
     old[4..8].copy_from_slice(&old_version.to_le_bytes());
     let err = read_qvoice_bytes("other_version", &old).unwrap_err().to_string();
     assert!(
-        err.contains(&format!("version {old_version}")) && err.contains("version 6"),
+        err.contains(&format!("version {old_version}")) && err.contains("version 7"),
         "se obtuvo: {err}"
     );
     assert!(
-        err.contains("qwen_core_qv6_other_version.qvoice"),
+        err.contains("qwen_core_qv_other_version.qvoice"),
         "el mensaje debe nombrar la ruta: {err}"
     );
 
@@ -295,7 +307,7 @@ fn test_qvoice_v6_rejects_invalid_files() {
     assert!(read_qvoice_bytes("dim", &bad_dim).is_err());
 
     // lang_id inválido
-    assert!(read_qvoice_bytes("lang", &qvoice_v6_bytes(9999)).is_err());
+    assert!(read_qvoice_bytes("lang", &qvoice_v7_bytes(9999, 0.75)).is_err());
 
     // truncado (en cada punto) y bytes sobrantes
     for cut in [0usize, 3, 11, 100, 4096, good.len() - 1] {

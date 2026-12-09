@@ -3,12 +3,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Formato de voz `.qvoice` versión 6 (`QVCE`), el único formato de voz del motor.
+//! Formato de voz `.qvoice` versión 7 (`QVCE`), el único formato de voz del motor.
 //!
-//! Sin secciones con etiqueta: todos los campos son obligatorios y van en este
-//! orden, little-endian: `magic` (4 B), `version` (`u32` = 6), `enc_dim` (`u32` = 1024),
-//! x-vector (`enc_dim × f32`) y `lang_id` (`u32`, 0 = sin idioma): 4112 bytes justos. El
-//! nombre de la voz es el nombre del archivo.
+//! Sin secciones con etiqueta: todos los campos son obligatorios y van en este orden,
+//! little-endian: `magic` (4 B), `version` (`u32` = 7), `enc_dim` (`u32` = 1024), x-vector
+//! (`enc_dim × f32`), `lang_id` (`u32`, 0 = sin idioma) y `compensation_rate` (`f32`):
+//! 4116 bytes justos. El nombre de la voz es el nombre del archivo.
 
 use std::path::Path;
 
@@ -16,15 +16,18 @@ use crate::config::{language_name, ENC_DIM};
 use crate::error::CoreError;
 
 pub const QVCE_MAGIC: &[u8; 4] = b"QVCE";
-pub const QVOICE_VERSION: u32 = 6;
+pub const QVOICE_VERSION: u32 = 7;
 
-/// Representación en memoria de un perfil de voz `.qvoice` v6.
+/// Representación en memoria de un perfil de voz `.qvoice` v7.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QVoiceFile {
     /// x-vector del locutor (`ENC_DIM` valores).
     pub speaker_embedding: Vec<f32>,
     /// Id de idioma (`lookup_language`), o 0 si la voz no tiene idioma.
     pub lang_id: u32,
+    /// Ritmo de compensación de la voz al sintetizar (0,75 en las clonadas con la
+    /// técnica de tempo; 1,0 en la voz incorporada).
+    pub compensation_rate: f32,
 }
 
 struct Reader<'a> {
@@ -96,6 +99,14 @@ impl QVoiceFile {
             return Err(corrupt(&format!("lang_id {lang_id} inválido")));
         }
 
+        let raw = r.take(4).ok_or_else(trunc)?;
+        let compensation_rate = f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+        if !compensation_rate.is_finite() || compensation_rate <= 0.0 {
+            return Err(corrupt(&format!(
+                "compensation_rate {compensation_rate} inválido"
+            )));
+        }
+
         if r.pos != bytes.len() {
             return Err(corrupt("sobran bytes tras el último campo"));
         }
@@ -103,6 +114,7 @@ impl QVoiceFile {
         Ok(Self {
             speaker_embedding,
             lang_id,
+            compensation_rate,
         })
     }
 
@@ -117,8 +129,14 @@ impl QVoiceFile {
         if !valid_lang_id(self.lang_id) {
             return Err(err(&format!("lang_id {} inválido", self.lang_id)));
         }
+        if !self.compensation_rate.is_finite() || self.compensation_rate <= 0.0 {
+            return Err(err(&format!(
+                "compensation_rate {} inválido",
+                self.compensation_rate
+            )));
+        }
 
-        let mut out = Vec::with_capacity(4112);
+        let mut out = Vec::with_capacity(4116);
         out.extend_from_slice(QVCE_MAGIC);
         out.extend_from_slice(&QVOICE_VERSION.to_le_bytes());
         out.extend_from_slice(&(ENC_DIM as u32).to_le_bytes());
@@ -126,6 +144,7 @@ impl QVoiceFile {
             out.extend_from_slice(&v.to_le_bytes());
         }
         out.extend_from_slice(&self.lang_id.to_le_bytes());
+        out.extend_from_slice(&self.compensation_rate.to_le_bytes());
         std::fs::write(path, out)?;
         Ok(())
     }

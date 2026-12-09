@@ -14,8 +14,8 @@ use qwen_core::{
     SpanSpec,
 };
 use qwen_engine::{
-    clone_voice, clone_voice_from_samples, encode_wav_bytes, mel_spectrogram,
-    preprocess_ref_audio, read_wav_24khz, write_wav, AbortHandle, CloneOptions, Delivery,
+    clone_voice, clone_voice_from_samples, encode_wav_bytes, read_wav_24khz,
+    write_wav, AbortHandle, CloneOptions, Delivery,
     MemorySink, Model06B, SessionScratch, SynthesisRequest, Synthesizer, Voice,
 };
 use qwen_kernels::ComputeRuntime;
@@ -89,56 +89,19 @@ fn test_wav_validation_and_ffmpeg_hints() {
     assert!(read_wav_24khz(&wav_sr0).is_err());
 }
 
-#[test]
-fn test_preprocess_ref_audio_and_mel_shape() {
-    // 1. Silencio inicial (1 s) + habla (1.2 s) + pausa interna larga (1 s) + habla (1.2 s) + silencio final (1 s),
-    //    con DC offset (+0.05) y volumen bajo (~0.025) para comprobar filtrado, recorte y normalización.
-    let sr = SAMPLE_RATE;
-    let mut clip = vec![0.05f32; sr * 5 + sr * 4 / 10];
-    let add_tone = |slice: &mut [f32]| {
-        for (i, v) in slice.iter_mut().enumerate() {
-            *v += ((i as f32) * 0.08).sin() * 0.025;
-        }
-    };
-    add_tone(&mut clip[sr..sr + sr * 12 / 10]);
-    add_tone(&mut clip[sr * 32 / 10..sr * 44 / 10]);
-
-    let orig_len = clip.len();
-    preprocess_ref_audio(&mut clip, true);
-
-    // Debe haber recortado los extremos y compactado la pausa interna larga, manteniendo >= 2 s.
-    assert!(clip.len() < orig_len - sr * 2, "longitud tras limpiar: {}", clip.len());
-    assert!(clip.len() >= sr * 2, "longitud mínima: {}", clip.len());
-
-    // El DC offset debe haber desaparecido (media cercana a 0) y el RMS normalizado cerca de 0.1 sin clipping.
-    let mean: f32 = clip.iter().copied().sum::<f32>() / (clip.len() as f32);
-    assert!(mean.abs() < 0.005, "DC residual demasiado alto: {mean}");
-    let rms = (clip.iter().map(|&v| v * v).sum::<f32>() / (clip.len() as f32)).sqrt();
-    let peak = clip.iter().fold(0.0f32, |m, &v| m.max(v.abs()));
-    assert!((rms - 0.1).abs() < 0.015, "RMS esperado ~0.1, obtenido {rms}");
-    assert!(peak <= 0.895, "pico excede -1 dBFS: {peak}");
-
-    let (mel, n_frames) = mel_spectrogram(&clip).unwrap();
-    assert!(n_frames > 180);
-    assert_eq!(mel.len(), n_frames * 128);
-    assert!(mel.iter().all(|v| v.is_finite()));
-
-    // 2. Silencio puro no se amplifica ni rompe el algoritmo.
-    let mut pure_silence = vec![0.0f32; sr * 2];
-    preprocess_ref_audio(&mut pure_silence, true);
-    assert_eq!(pure_silence.len(), sr * 2);
-    assert!(pure_silence.iter().all(|&v| v == 0.0));
-}
-
 /// Bits exactos (`f32::to_bits`) de los valores 0, 511 y 1023 de `assets/default_voice.xvec`.
 const DEFAULT_VOICE_BITS: [(usize, u32); 3] =
-    [(0, 0x3d156041), (511, 0xbe10eba3), (1023, 0x3db682df)];
+    [(0, 0xbc54e464), (511, 0xbe2890dd), (1023, 0x3d9c252b)];
 
 #[test]
 fn test_default_voice_is_embedded() {
     let voice = Voice::builtin_default();
     assert_eq!(voice.name, "default");
     assert_eq!(voice.language_id, Some(2054));
+    assert_eq!(
+        voice.compensation_rate, 0.75,
+        "la voz incorporada se regeneró con la técnica: referencia comprimida en dominio mel y compensación guardada"
+    );
     let emb = &voice.xvector;
     assert_eq!(emb.len(), ENC_DIM);
     assert!(emb.iter().all(|v| v.is_finite()));
@@ -147,7 +110,7 @@ fn test_default_voice_is_embedded() {
         .map(|&v| (v as f64) * (v as f64))
         .sum::<f64>()
         .sqrt();
-    assert!((norm - 10.9205).abs() < 1e-3, "norma {norm}");
+    assert!((norm - 11.0223).abs() < 1e-3, "norma {norm}");
     for (idx, bits) in DEFAULT_VOICE_BITS {
         assert_eq!(emb[idx].to_bits(), bits, "valor {idx}");
     }
@@ -183,8 +146,8 @@ fn test_voice_file_extension_and_version_errors() {
     let other = dir.join("other_version.qvoice");
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"QVCE");
-    let old_version = 5u32;
-    bytes.extend_from_slice(&old_version.to_le_bytes());
+    let unsupported_version = 5u32;
+    bytes.extend_from_slice(&unsupported_version.to_le_bytes());
     bytes.extend_from_slice(&1024u32.to_le_bytes());
     fs::write(&other, bytes).unwrap();
     let err = Voice::load(&other, true)
@@ -192,8 +155,8 @@ fn test_voice_file_extension_and_version_errors() {
         .unwrap()
         .to_string();
     assert!(
-        err.contains(&format!("version {old_version}"))
-            && err.contains("version 6")
+        err.contains(&format!("version {unsupported_version}"))
+            && err.contains("version 7")
             && err.contains("other_version.qvoice"),
         "se obtuvo: {err}"
     );
@@ -300,8 +263,8 @@ fn test_clone_from_default_voice_e2e() {
     let xvec_built = Voice::from_qvoice(xvec_qv.clone(), "ref".to_string());
     assert_eq!(xvec_built.name, "ref");
 
-    // 3. Tamaño exacto del .qvoice
-    assert_eq!(fs::metadata(&xvec_path).unwrap().len() as usize, 4112);
+    // 3. Tamaño exacto del .qvoice v7
+    assert_eq!(fs::metadata(&xvec_path).unwrap().len() as usize, 4116);
     let xvec_file = QVoiceFile::read_from_file(&xvec_path).unwrap();
     assert_eq!(xvec_file.lang_id, 0, "clonar sin -l no guarda idioma");
 

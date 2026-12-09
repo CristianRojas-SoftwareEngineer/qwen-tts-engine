@@ -146,15 +146,17 @@ fn test_eos_hold_frames() {
     };
 
     // Tras el primer EOS se generan exactamente `EOS_HOLD_FRAMES` frames más, y cada frame
-    // entregado aporta sus 1 920 muestras (los de la cadena de silencio inicial no se entregan).
+    // entregado aporta sus 1 920 muestras generadas (los de la cadena de silencio inicial
+    // no se entregan), estiradas después al ritmo efectivo de la voz.
     let full_req = make_req(SynthesisRequest::default().max_frames);
     for text in ["Hola mundo", "Hmmm..."] {
         let mut scratch = SessionScratch::new();
         let script = Script::Plain(text.to_string());
-        let t = synth
+        let out = synth
             .synthesize(&mut scratch, &full_req, &abort, &script, Delivery::Buffer)
-            .unwrap()
-            .timing;
+            .unwrap();
+        let t = out.timing;
+        let samples = out.samples.unwrap();
         let eos = t
             .first_eos_frame
             .unwrap_or_else(|| panic!("«{text}» debe terminar con un EOS"));
@@ -162,8 +164,15 @@ fn test_eos_hold_frames() {
         assert_eq!(t.frames, eos + EOS_HOLD_FRAMES, "frames de «{text}»");
         assert_eq!(
             t.samples_produced,
-            (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME,
-            "muestras de «{text}»"
+            samples.len(),
+            "muestras entregadas de «{text}» (tras el estirado)"
+        );
+        let generated = (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME;
+        let expected = ((generated - 1024) as f64 / voice.compensation_rate as f64 + 1024.0) as usize;
+        assert!(
+            (samples.len() as i64 - expected as i64).abs() <= 512,
+            "muestras generadas de «{text}»: {generated} sin la cadena; estiradas se esperaban {expected} ±512 y hay {}",
+            samples.len()
         );
         if text == "Hola mundo" {
             // La retención no pasa del tope: con `max_frames` igual al frame del primer EOS
@@ -219,9 +228,14 @@ fn test_leading_silence_discard() {
             .count()
     };
 
-    // Con el tope por defecto se descarta exactamente la cadena inicial.
+    // Con el tope por defecto se descarta exactamente la cadena inicial. Lo entregado
+    // es esa generación sin la cadena, estirada al ritmo efectivo (petición × voz).
+    let stretched_len = |generated: usize| -> usize {
+        let rate = voice.compensation_rate as f64;
+        ((generated - 1024) as f64 / rate + 1024.0) as usize
+    };
     let mut scratch = SessionScratch::new();
-    let t = synth
+    let out = synth
         .synthesize(
             &mut scratch,
             &make_req(SynthesisRequest::default().max_frames),
@@ -229,8 +243,9 @@ fn test_leading_silence_discard() {
             &script,
             Delivery::Buffer,
         )
-        .unwrap()
-        .timing;
+        .unwrap();
+    let t = out.timing;
+    let samples = out.samples.unwrap();
     assert!(
         t.leading_silence_frames > 0,
         "la cadena de silencio inicial de este checkpoint ha dejado de aparecer al principio de la voz default en español: revisar los ids de LEADING_SILENCE_CODES"
@@ -238,12 +253,20 @@ fn test_leading_silence_discard() {
     assert_eq!(t.leading_silence_frames, chain_len(&scratch));
     assert_eq!(
         t.samples_produced,
-        (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME
+        samples.len(),
+        "el timing devuelto cuenta las muestras entregadas tras el estirado"
+    );
+    let generated = (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME;
+    let expected = stretched_len(generated);
+    assert!(
+        (samples.len() as i64 - expected as i64).abs() <= 512,
+        "generadas {generated} muestras sin la cadena; estiradas se esperaban {expected} ±512 y hay {}",
+        samples.len()
     );
 
-    // Si la síntesis termina sin salir de la cadena, se entrega todo su audio.
+    // Si la síntesis termina sin salir de la cadena, se entrega todo su audio (estirado).
     let mut scratch = SessionScratch::new();
-    let t = synth
+    let out = synth
         .synthesize(
             &mut scratch,
             &make_req(3),
@@ -251,8 +274,9 @@ fn test_leading_silence_discard() {
             &script,
             Delivery::Buffer,
         )
-        .unwrap()
-        .timing;
+        .unwrap();
+    let t = out.timing;
+    let samples = out.samples.unwrap();
     assert_eq!(t.frames, 3);
     assert_eq!(
         chain_len(&scratch),
@@ -260,7 +284,13 @@ fn test_leading_silence_discard() {
         "los tres frames deben ser de la cadena"
     );
     assert_eq!(t.leading_silence_frames, 0);
-    assert_eq!(t.samples_produced, 3 * SAMPLES_PER_FRAME);
+    assert_eq!(t.samples_produced, samples.len());
+    let expected = stretched_len(3 * SAMPLES_PER_FRAME);
+    assert!(
+        (samples.len() as i64 - expected as i64).abs() <= 512,
+        "las 3 frames de cadena entregadas y estiradas esperaban {expected} ±512 y hay {}",
+        samples.len()
+    );
 }
 
 /// Audio de referencia de x86-64: con la ruta de kernels `avx2`, `-j 4`, la semilla y la
@@ -307,17 +337,17 @@ fn test_reference_audio_hashes() {
     };
 
     let cases = [
-        ("English", "Hello world, this is a quick baseline test.", "2ba9fde9eec2e482"),
+        ("English", "Hello world, this is a quick baseline test.", "d1af17cf0a748b92"),
         (
             "English",
             "In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation.",
-            "c8ea2ccbf1a7a64c",
+            "c7218612a9b0d7bc",
         ),
-        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "07fa8ac98e33de89"),
+        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "53004c9c620da3aa"),
         (
             "Spanish",
             "En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua.",
-            "cbf5395bd740bd3d",
+            "c5557981719f956a",
         ),
     ];
     let mut mismatches = Vec::new();

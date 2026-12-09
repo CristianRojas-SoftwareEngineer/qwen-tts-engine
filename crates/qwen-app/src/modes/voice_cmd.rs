@@ -113,7 +113,7 @@ pub fn resolve_voice(
             qv.write_to_file(Path::new(save_path))
                 .map_err(|e| e.to_string())?;
             if !cfg.silent {
-                eprintln!("Guardado .qvoice v6 en {save_path}");
+                eprintln!("Guardado .qvoice v7 en {save_path}");
             }
         }
         Voice::from_qvoice(qv, name)

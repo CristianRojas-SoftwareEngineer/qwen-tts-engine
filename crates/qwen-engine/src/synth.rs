@@ -12,7 +12,7 @@ use qwen_core::config::HOP_SAMPLES;
 use qwen_core::Script;
 use qwen_kernels::ComputeRuntime;
 
-use crate::audio::{time_stretch, AudioSink, MemorySink};
+use crate::audio::{AudioSink, MemorySink};
 use crate::compose::compose_spans;
 use crate::error::EngineError;
 use crate::model::{AbortHandle, Model06B, SessionScratch, SynthesisTiming};
@@ -24,7 +24,7 @@ use crate::voice::Voice;
 pub enum Delivery<'a> {
     /// Todo el audio en memoria.
     Buffer,
-    /// Chunks PCM hacia el destino, sin `rate` distinto de 1.
+    /// Chunks PCM hacia el destino, con el ritmo aplicado en el productor.
     Stream(&'a mut (dyn AudioSink + Send)),
 }
 
@@ -49,13 +49,13 @@ pub struct Synthesizer<'a> {
 impl Synthesizer<'_> {
     /// Sintetiza `script` con la voz del contexto y lo entrega según `delivery`.
     ///
-    /// - `Script::Plain` con `Buffer`: ganancia y `time_stretch`.
-    /// - `Script::Plain` con `Stream`: chunks con la ganancia aplicada justo antes del
-    ///   destino.
+    /// - `Script::Plain` con `Buffer`: ganancia y estirado aplicados en el productor.
+    /// - `Script::Plain` con `Stream`: chunks con la misma ganancia y el mismo estirado.
     /// - `Script::Spans`: una sola composición para las dos entregas (ganancia `x·(v·o)` por
     ///   tramo, pausas y fundido cruzado de 45 ms).
     ///
-    /// `rate` distinto de 1 con `Stream` es un error.
+    /// El ritmo efectivo compone en el productor el de la petición con la compensación
+    /// de la voz; en `Spans`, `synth_span` compone además el del tramo.
     pub fn synthesize(
         &self,
         scratch: &mut SessionScratch,
@@ -64,16 +64,16 @@ impl Synthesizer<'_> {
         script: &Script,
         delivery: Delivery<'_>,
     ) -> Result<SynthesisOutput, EngineError> {
-        if matches!(delivery, Delivery::Stream(_)) && (req.rate - 1.0).abs() > 1e-4 {
-            return Err(EngineError::InvalidArg(
-                "rate != 1.0 no se puede combinar con la entrega en streaming".to_string(),
-            ));
-        }
+        // Única composición con la voz: el ritmo de la petición actúa sobre la
+        // compensación guardada en el perfil (sin clamp intermedio; el del tramo y el
+        // de la etapa siguen acotando el producto final).
+        let mut effective_req = req.clone();
+        effective_req.rate = req.rate * self.voice.compensation_rate;
         let job = Run {
             runtime: self.runtime,
             model: self.model,
             voice: self.voice,
-            req,
+            req: &effective_req,
             abort,
         };
         match (script, delivery) {
@@ -127,11 +127,8 @@ pub(crate) fn plain_buffer(
     let req = job.req;
     let mut sink = MemorySink::new(req.max_frames.min(1024) * HOP_SAMPLES);
     let mut timing = generate_to_sink(job, scratch, text, &mut sink)?;
-    // `generate_to_sink` ya aplicó la ganancia, antes de `time_stretch`.
-    let mut samples = sink.samples;
-    if (req.rate - 1.0).abs() > 1e-4 {
-        samples = time_stretch(&samples, req.rate);
-    }
+    // `generate_to_sink` ya aplicó la ganancia y el estirado, en ese orden, dentro del productor.
+    let samples = sink.samples;
     timing.samples_produced = samples.len();
     Ok((samples, timing))
 }

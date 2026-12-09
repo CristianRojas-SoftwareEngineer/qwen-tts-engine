@@ -1,6 +1,6 @@
 # Especificación Técnica de Qwen3-TTS `0.6B` (`SPEC_06B.md`)
 
-> Consolida la geometría fija, el mapa de tensores `safetensors`, el formato binario propio (`.qvoice` v6) y las reglas de *prefill*, muestreo y marcado de **Qwen3-TTS 0.6B Base**. Pensado para ingenieros del motor y mantenedores.
+> Consolida la geometría fija, el mapa de tensores `safetensors`, el formato binario propio (`.qvoice` v7) y las reglas de *prefill*, muestreo y marcado de **Qwen3-TTS 0.6B Base**. Pensado para ingenieros del motor y mantenedores.
 
 ---
 
@@ -78,14 +78,15 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 | Campo | Tipo | Valor |
 |---|---|---|
 | `magic` | 4 B | `"QVCE"` |
-| `version` | `u32` | `6` |
+| `version` | `u32` | `7` |
 | `enc_dim` | `u32` | `1024` |
 | `speaker_embedding` | `enc_dim × f32` | x-vector |
 | `lang_id` | `u32` | `0` = sin idioma; si no, un id válido de `lookup_language` |
+| `compensation_rate` | `f32` | Ritmo de compensación al sintetizar (0,75 en clonadas; `1.0` en la voz incorporada) |
 
-- **Tamaño**: `4112` bytes justos. El nombre de la voz es el del archivo (sin `.qvoice`).
-- **La lectura falla** (con un mensaje que nombra la ruta) si el `magic` no coincide, la versión no es `6` (las voces anteriores se vuelven a clonar), `enc_dim != 1024`, `lang_id` es inválido, el archivo está truncado o sobran bytes al final.
-- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `4902c58e…d1e6`) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`).
+- **Tamaño**: `4116` bytes justos. El nombre de la voz es el del archivo (sin `.qvoice`).
+- **La lectura falla** (con un mensaje que nombra la ruta) si el `magic` no coincide, la versión no es `7`, `enc_dim != 1024`, `lang_id` o `compensation_rate` son inválidos, el archivo está truncado o sobran bytes al final.
+- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `5211395a…5343`, clonado desde la referencia comprimida en dominio mel a 1,5× con compensación 0,75; véase [ADR-011](adr/011-synthesis-tempo.md)) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`).
 
 ---
 
@@ -123,7 +124,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 
 ### 4.3 Recorte, refuerzo, silencio inicial y retención de EOS, muestreo y marcado
 
-- **Preprocesamiento de la referencia (`preprocess_ref_audio`)**: aplicado antes de `mel_spectrogram` en `clone_voice_from_samples`. Consta de tres etapas en orden: (1) filtro pasa-altos Butterworth de 2.º orden a `70 Hz` (`24 kHz`) para eliminar *DC offset* y retumbo sub-grave; (2) limpieza de silencios (`compact_silences`) en ventanas de `20 ms` con umbral `max(0.18 * global_rms, 0.004)`, recortando los extremos (margen de `40 ms` al inicio y `60 ms` al final) y compactando pausas internas `> 260 ms` a `100 ms` con fundido cruzado de `5 ms`, siempre que el resultado conserve al menos `1 s`; (3) normalización RMS (`normalize_ref_rms`) hacia `0.1` (`−20 dBFS`), acotada por un techo de pico de `0.89` (`−1 dBFS`) y una ganancia máxima de `20.0` (`+26 dB`).
+- **Extracción del x-vector (`clone_voice_from_samples`)**: el espectrograma mel se calcula sobre la referencia tal cual, sin preprocesado de la señal, y se comprime a `1,5×` en el dominio mel por interpolación lineal de frames antes del ECAPA-TDNN (`compress_mel_frames`); el perfil guarda la compensación `0.75` (ADR-011).
 - **Refuerzo de EOS (`pipeline.rs`)**: `expected = text_content_len * 3`. Si `0 < text_content_len <= 11`: `start = expected * 3 / 2`, aplica `+1.0/frame` (tope `+15.0`) cuando `frame > start`. Si `> 11`: `start = expected * 2`, aplica `+0.5/frame` (tope `+10.0`) cuando `frame > start`. Suprime tokens `>= 2048` excepto `CODEC_EOS`, y suprime `CODEC_EOS` para `frame < 2`.
 - **Retención tras el primer EOS (`pipeline.rs`)**: `EOS_HOLD_FRAMES = 2`. En el primer frame en que el muestreo del `code0` devuelve `CODEC_EOS`, se descarta (no entra en `prev_tokens`), se recalculan los logits de ese mismo frame con las mismas reglas, se fija el logit de `CODEC_EOS` a `-1e30` y se vuelve a muestrear con el mismo generador, sin reiniciarlo; ese código es el primer frame retenido. El EOS sigue bloqueado mientras dura la retención, y tras entregar el segundo frame retenido la síntesis termina sin dar otro paso del Talker. Nunca pasa de `max_frames`: si el primer EOS cae en el último frame permitido, se retiene un frame. `SynthesisTiming::first_eos_frame` guarda el frame del primer EOS (`None` si llegó al tope sin EOS). Decisión y evidencia en [ADR-008](adr/008-end-of-synthesis.md).
 - **Descarte de la cadena de silencio inicial (`pipeline.rs`)**: con voces de tipo x-vector, el Talker empieza la síntesis con frames de silencio digital cuyo `code0` pertenece a `LEADING_SILENCE_CODES = [1995, 215, 212, 1181, 462]`, los ids que el códec de este checkpoint asigna al silencio. El Talker y el decodificador procesan todos los frames, con el mismo calendario de chunks; el hilo del decodificador no entrega el audio de los frames iniciales cuyo `code0` pertenece a la lista, desde el primero y mientras sigan perteneciendo. El primer frame que no pertenece termina el descarte, aunque después vuelva a salir uno de esos códigos. Si la síntesis termina sin salir de la cadena, su audio se entrega entero, salvo que se cancele o falle. `SynthesisTiming::leading_silence_frames` guarda los frames descartados (0 si no hubo cadena o si se entregó entera) y `samples_produced` cuenta solo el audio entregado. En texto plano con `rate = 1`, el resto del audio es idéntico bit a bit tras la rampa de entrada; con `--rate` distinto de 1 y con marcado, el audio cambia también después del prefijo, con los mismos frames del Talker. Decisión y evidencia en [ADR-009](adr/009-leading-silence.md).

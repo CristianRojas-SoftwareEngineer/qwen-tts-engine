@@ -31,7 +31,7 @@ Cuando un cliente necesite alternar voces entre peticiones seguidas, por ejemplo
 ### Lo que ya está decidido
 
 - Nueva opción `--voices-dir <carpeta>`, solo válida con `--serve` (si no, el proceso sale con `1` antes de cargar el modelo); la carpeta debe existir al arrancar.
-- El campo `voice` es un **nombre** que resuelve a `<carpeta>/<nombre>.qvoice`, también para `default`. El archivo se lee en cada petición (un `.qvoice` v6 ocupa 4112 bytes), después de validar la petición y antes de enviar la cabecera, para que una voz recién creada sirva sin reiniciar.
+- El campo `voice` es un **nombre** que resuelve a `<carpeta>/<nombre>.qvoice`, también para `default`. El archivo se lee en cada petición (un `.qvoice` v7 ocupa 4116 bytes), después de validar la petición y antes de enviar la cabecera, para que una voz recién creada sirva sin reiniciar.
 - Nombres admitidos: letras ASCII, dígitos, `.`, `_` y `-`, distintos de `.` y `..`, tal cual y sin pasar a minúsculas. Así no hay forma de leer fuera de la carpeta.
 - Con `voice` y sin `--voices-dir`, `400`. Un nombre con otra forma, un archivo inexistente o ilegible y una versión de `.qvoice` no válida también son `400`, con la clave `error`: son errores de la petición.
 - Sin `voice`, se usa la voz de arranque, y el audio de esas peticiones no cambia.

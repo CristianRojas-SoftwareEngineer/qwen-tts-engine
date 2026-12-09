@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use qwen_core::config::{DEFAULT_SEED, ENC_DIM};
-use qwen_core::{plan_script, MarkupMode, QVoiceFile, SamplingParams, Script};
+use qwen_core::{plan_script, MarkupMode, QVoiceFile, SamplingParams, Script, SpanSpec};
 use qwen_engine::{
     clone_voice, encode_wav_bytes, write_wav, AbortHandle, CloneOptions, Delivery, EdgeRampSink,
     Model06B, PcmWrite, SessionScratch, SynthesisRequest, Synthesizer, Voice,
@@ -69,20 +69,22 @@ fn sample_qvoice(lang_id: u32) -> QVoiceFile {
             .map(|i| ((i % 37) as f32 - 18.0) * 0.01)
             .collect(),
         lang_id,
+        compensation_rate: 0.75,
     }
 }
 
-/// Bytes esperados de un `.qvoice` v6 (4112 bytes), escritos a mano campo a campo.
+/// Bytes esperados de un `.qvoice` v7 (4116 bytes), escritos a mano campo a campo.
 fn expected_qvoice_bytes(qv: &QVoiceFile) -> Vec<u8> {
     let mut b = Vec::new();
     b.extend_from_slice(b"QVCE");
-    b.extend_from_slice(&6u32.to_le_bytes());
+    b.extend_from_slice(&7u32.to_le_bytes());
     b.extend_from_slice(&(ENC_DIM as u32).to_le_bytes());
     for v in &qv.speaker_embedding {
         b.extend_from_slice(&v.to_le_bytes());
     }
     b.extend_from_slice(&qv.lang_id.to_le_bytes());
-    assert_eq!(b.len(), 4112);
+    b.extend_from_slice(&qv.compensation_rate.to_le_bytes());
+    assert_eq!(b.len(), 4116);
     b
 }
 
@@ -107,6 +109,7 @@ fn test_voice_load_on_construction() {
     );
     assert_eq!(with_lang.language_id, Some(2050));
     assert_eq!(with_lang.xvector, lang_qv.speaker_embedding);
+    assert_eq!(with_lang.compensation_rate, lang_qv.compensation_rate);
 
     let no_lang = Voice::load(&no_lang_path, true).unwrap();
     assert_eq!(
@@ -184,6 +187,10 @@ fn test_buffer_and_stream_deliver_same_pcm_and_clone_bytes() {
     .unwrap();
     assert_eq!(qv.speaker_embedding.len(), ENC_DIM);
     assert_eq!(qv.lang_id, 0, "sin idioma dado, el archivo guarda 0");
+    assert_eq!(
+        qv.compensation_rate, 0.75,
+        "clonar con la técnica guarda la compensación fijada"
+    );
     let built = Voice::from_qvoice(qv.clone(), "ref".to_string());
     assert_eq!(built.name, "ref");
     assert_eq!(built.language_id, None);
@@ -280,6 +287,100 @@ fn test_buffer_and_stream_deliver_same_pcm_and_clone_bytes() {
         assert!(
             buffer_pcm == stream_pcm,
             "{label}: Buffer y Stream deben dar los mismos bytes PCM"
+        );
+    }
+}
+
+/// Un `Plain` y un `Spans` de un solo tramo hablado con el mismo texto deben dar el
+/// mismo audio en ambas entregas, también con ritmo distinto de la unidad.
+#[test]
+fn test_plain_and_single_span_equivalence_with_rate() {
+    let runtime = ComputeRuntime::new(Some(4));
+    let Some(model) = load_model(&runtime) else {
+        eprintln!("Se omite test_plain_and_single_span_equivalence_with_rate (falta el modelo)");
+        return;
+    };
+    let abort = AbortHandle::new();
+    let mut scratch = SessionScratch::new();
+    let synth = Synthesizer {
+        runtime: &runtime,
+        model: &model,
+        voice: &Voice::builtin_default(),
+    };
+    let text = "Hola mundo.";
+    let plain = Script::Plain(text.to_string());
+    let spans = Script::Spans(vec![SpanSpec::Utterance {
+        text: text.to_string(),
+        is_filler: false,
+        rate: 0.0,
+        volume: 0.0,
+    }]);
+
+    for rate in [0.7f32, 1.0, 1.3] {
+        let req = SynthesisRequest {
+            language_id: 2054,
+            max_frames: 200,
+            rate,
+            silent: true,
+            ..Default::default()
+        };
+
+        let plain_buffered = synth
+            .synthesize(&mut scratch, &req, &abort, &plain, Delivery::Buffer)
+            .unwrap()
+            .samples
+            .unwrap();
+        let plain_buffer_pcm = encode_wav_bytes(&plain_buffered)[44..].to_vec();
+
+        macro_rules! run_stream {
+            ($script:expr) => {{
+                let shared = Arc::new(Mutex::new(Vec::<u8>::new()));
+                let mut sink = EdgeRampSink::new(SharedBuf(Arc::clone(&shared)));
+                let out = synth
+                    .synthesize(&mut scratch, &req, &abort, $script, Delivery::Stream(&mut sink))
+                    .unwrap();
+                let pcm = shared.lock().unwrap().clone();
+                (pcm, out.timing.samples_produced)
+            }};
+        }
+        let (plain_stream_pcm, plain_stream_count) = run_stream!(&plain);
+        assert_eq!(
+            plain_stream_count,
+            plain_buffered.len(),
+            "rate {rate}: samples_produced de Plain en Stream"
+        );
+        if plain_stream_pcm != plain_buffer_pcm {
+            let first_diff = plain_stream_pcm
+                .iter()
+                .zip(&plain_buffer_pcm)
+                .position(|(a, b)| a != b);
+            panic!(
+                "rate {rate}: Plain Buffer y Stream difieren (longitudes {} vs {}, primer byte distinto: {:?})",
+                plain_stream_pcm.len(),
+                plain_buffer_pcm.len(),
+                first_diff
+            );
+        }
+
+        let spans_buffered = synth
+            .synthesize(&mut scratch, &req, &abort, &spans, Delivery::Buffer)
+            .unwrap()
+            .samples
+            .unwrap();
+        assert_eq!(
+            spans_buffered, plain_buffered,
+            "rate {rate}: Spans de un tramo y Plain deben dar las mismas muestras"
+        );
+
+        let (spans_stream_pcm, spans_stream_count) = run_stream!(&spans);
+        assert_eq!(
+            spans_stream_count,
+            spans_buffered.len(),
+            "rate {rate}: samples_produced de Spans en Stream"
+        );
+        assert_eq!(
+            spans_stream_pcm, plain_stream_pcm,
+            "rate {rate}: Spans y Plain en Stream deben dar el mismo PCM"
         );
     }
 }

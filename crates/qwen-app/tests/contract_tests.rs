@@ -561,13 +561,18 @@ fn contract_with_model() {
     drop(stdin_abierta);
     assert_eq!(code, Some(0), "clonado con la entrada abierta");
     let qvoice = fs::read(&voice_ok).expect("el clonado no dejó el .qvoice");
-    assert_eq!(qvoice.len(), 4112);
+    assert_eq!(qvoice.len(), 4116);
     assert_eq!(&qvoice[0..4], b"QVCE");
-    assert_eq!(u32::from_le_bytes(qvoice[4..8].try_into().unwrap()), 6, "version");
+    assert_eq!(u32::from_le_bytes(qvoice[4..8].try_into().unwrap()), 7, "version");
     assert_eq!(
         u32::from_le_bytes(qvoice[4108..4112].try_into().unwrap()),
         0,
         "lang_id (sin -l)"
+    );
+    assert_eq!(
+        f32::from_le_bytes(qvoice[4112..4116].try_into().unwrap()),
+        0.75,
+        "compensación guardada al clonar con la técnica"
     );
 
     // 4. Clonado con --watch-stdin y la entrada cerrada al instante: abandona con 0 y no deja
@@ -590,7 +595,7 @@ fn contract_with_model() {
     let (code, elapsed) = wait_exit(&mut child, Duration::from_secs(60), started);
     assert_eq!(code, Some(0), "clonado abandonado");
     assert!(elapsed < Duration::from_secs(5), "tardó {elapsed:?}");
-    let valido = fs::metadata(&voice_abandoned).is_ok_and(|m| m.len() == 4112);
+    let valido = fs::metadata(&voice_abandoned).is_ok_and(|m| m.len() == 4116);
     assert!(!valido, "no debe quedar un .qvoice válido");
 
     // 5. Servidor.
@@ -638,7 +643,7 @@ fn contract_with_model() {
         ("temperature fuera de rango", "/v1/tts", json!({"text": "Hola.", "temperature": 5.0})),
         ("top_k fuera de rango", "/v1/tts", json!({"text": "Hola.", "top_k": 99999})),
         ("seed mayor que u32::MAX", "/v1/tts", json!({"text": "Hola.", "seed": 4294967296u64})),
-        ("rate no admitido en el stream", "/v1/tts/stream", json!({"text": "Hola.", "rate": 1.0})),
+        ("rate fuera de rango en el stream", "/v1/tts/stream", json!({"text": "Hola.", "rate": 9.0})),
         ("chunk_frames no admitido en /v1/tts", "/v1/tts", json!({"text": "Hola.", "chunk_frames": 10})),
         ("temperature fuera de rango en el stream", "/v1/tts/stream", json!({"text": "Hola.", "temperature": -1.0})),
     ];

@@ -73,9 +73,9 @@ Toda multiplicación cuantizada (`int8` y `q4_0`, tanto `matvec` como cada colum
 4. **Troceo por tiles y workspace del decoder**: `DecoderWorkspace` reutiliza 8 slots crecientes. Los bloques `up2` y `up3` (`SD_TILE_FROM_BLOCK = 2`: todos los bloques con índice 2 o mayor) procesan siempre por tiles de **`256 KB`** (`SD_TILE_BYTES = 262144`) durante toda la petición (incluido el drenaje final).
 5. **Rampas de borde y composición.** Un mismo guion da el mismo PCM en la entrega completa y en *streaming*.
    - **Rampas de borde**: 5 ms de entrada y 40 ms de salida, cada una acotada a la mitad del audio, aplicadas después de la ganancia (`apply_gain`) y antes de la conversión a PCM16. El WAV completo las aplica en `encode_wav_bytes`. Las salidas en *streaming* (`--stdout` y `/v1/tts/stream`) las aplican con `EdgeRampSink`, que retiene los últimos 40 ms hasta el chunk siguiente o el cierre y no emite nada hasta reunir 80 ms. Ambos caminos usan las mismas operaciones en el mismo orden (prueba `audio::tests`). El descarte de la cadena de silencio inicial (los frames del arranque cuyo `code0` pertenece a `LEADING_SILENCE_CODES`; si la síntesis no sale de la cadena se entrega entera) ocurre antes, en el hilo del decodificador: precede a la ganancia, a `time_stretch`, a la composición de tramos y a las rampas de borde, de modo que la rampa de entrada cae sobre la primera muestra entregada.
-   - **Ganancia**: la aplica siempre `synthesize`, elemento a elemento (`(s·g)` con *clamp* a `[-1, 1]`), justo antes de escribir en el destino; `EdgeRampSink` no aplica ganancia. En texto plano es `x·v`. Con `rate != 1`, la ganancia va antes de `time_stretch`.
-   - **Composición multi-tramo** (`Script::Spans`, una sola implementación para las dos entregas): cada tramo hablado se sintetiza como texto plano con ganancia `x·(v·o)` (`v` el volumen de la petición, `o` el del tramo) y, si el tramo trae `rate`, `time_stretch` después de la ganancia. Entre tramos hablados va una pausa (`compose_pause_s`); junto a una muletilla (`[hmm]` y similares) no hay pausa y los tramos se unen con un **fundido cruzado de 45 ms**, para lo que se retienen las últimas 45 ms emitidas. Las pausas explícitas (`[pause:<s>]`) son silencio exacto.
-   - Verificado por `qwen-engine/tests/synthesis_paths_tests.rs`: `Delivery::Buffer` y `Delivery::Stream(EdgeRampSink)` dan los mismos bytes PCM en texto plano, con voz clonada y con marcado.
+   - **Ganancia**: la aplica siempre `synthesize`, elemento a elemento (`(s·g)` con *clamp* a `[-1, 1]`), justo antes de la etapa de estirado incremental del productor común (`StretchSink`), que es quien escribe en el destino; `EdgeRampSink` no aplica ganancia. En texto plano es `x·v` (con la compensación de la voz ya compuesta en el ritmo efectivo). Con ritmo efectivo distinto de 1, la ganancia va antes del estirado.
+   - **Composición multi-tramo** (`Script::Spans`, una sola implementación para las dos entregas): cada tramo hablado se sintetiza como texto plano con ganancia `x·(v·o)` (`v` el volumen de la petición, `o` el del tramo) y el estirado dentro de esa síntesis, después de la ganancia, con el ritmo compuesto petición × voz × tramo. Entre tramos hablados va una pausa (`compose_pause_s`); junto a una muletilla (`[hmm]` y similares) no hay pausa y los tramos se unen con un **fundido cruzado de 45 ms**, para lo que se retienen las últimas 45 ms emitidas. Las pausas explícitas (`[pause:<s>]`) son silencio exacto.
+   - Verificado por `qwen-engine/tests/synthesis_paths_tests.rs`: `Delivery::Buffer` y `Delivery::Stream(EdgeRampSink)` dan los mismos bytes PCM en texto plano, con voz clonada y con marcado, también con ritmo distinto de la unidad; y un `Plain` frente a un `Spans` de un solo tramo hablado dan las mismas muestras en ambas entregas.
 
 ---
 
@@ -109,9 +109,9 @@ Tras cualquier cambio que no deba tocar el audio, el PCM tiene que coincidir con
 
 | Voz | `-l` | Frase | Duración (s) | Hash del PCM |
 |---|---|---|---|---|
-| `default` | English | corta | 2,56 | `2ba9fde9eec2e482` |
-| `default` | English | larga | 12,80 | `c8ea2ccbf1a7a64c` |
-| `default` | Spanish | corta | 3,12 | `07fa8ac98e33de89` |
-| `default` | Spanish | larga | 14,24 | `cbf5395bd740bd3d` |
+| `default` | English | corta | 2,86 | `d1af17cf0a748b92` |
+| `default` | English | larga | 12,78 | `c7218612a9b0d7bc` |
+| `default` | Spanish | corta | 3,29 | `53004c9c620da3aa` |
+| `default` | Spanish | larga | 15,77 | `c5557981719f956a` |
 
-Cambian esta tabla, y exigen regenerarla: el tamaño de bloque del prefill, cualquier cambio de redondeo en el Talker o el Code Predictor, el calendario de chunks, las rampas de borde, los frames que el Talker retiene tras el primer EOS, el descarte de la cadena de silencio inicial y el punto final que `plan_script` añade al texto. En ARM64 el audio se compara con la ruta escalar de la misma máquina (`QWEN_KERNELS=scalar`), no con esta tabla (§2.4).
+Cambian esta tabla, y exigen regenerarla: el tamaño de bloque del prefill, cualquier cambio de redondeo en el Talker o el Code Predictor, el calendario de chunks, las rampas de borde, los frames que el Talker retiene tras el primer EOS, el descarte de la cadena de silencio inicial, el punto final que `plan_script` añade al texto y la voz incorporada `default` (su x-vector embebido o su compensación; véase [ADR-011](adr/011-synthesis-tempo.md)). En ARM64 el audio se compara con la ruta escalar de la misma máquina (`QWEN_KERNELS=scalar`), no con esta tabla (§2.4).

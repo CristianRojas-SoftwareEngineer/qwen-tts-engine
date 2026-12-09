@@ -62,10 +62,6 @@ pub fn run_with_model(cfg: CliArgs, physical_cores: usize) -> Result<i32, String
         None
     };
 
-    if cfg.stdout_pcm && (cfg.rate - 1.0).abs() > 1e-4 {
-        return Err("Error: --rate != 1.0 no se puede combinar con --stdout".to_string());
-    }
-
     // Validación temprana de la referencia antes de cargar el modelo
     if let Some(ref ref_audio) = cfg.ref_audio {
         read_wav_24khz(Path::new(ref_audio)).map_err(|e| e.to_string())?;

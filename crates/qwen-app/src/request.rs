@@ -87,8 +87,8 @@ pub fn from_cli(cli: &CliArgs, voice: &Voice) -> (SynthesisRequest, Script) {
 
 /// Prepara la petición HTTP.
 ///
-/// `chunk_frames` y `rate` ya llevan el valor efectivo de la ruta (la validación rechaza el
-/// campo que la ruta no admite). Idioma: `effective_language`.
+/// `chunk_frames` solo tiene valor en streaming; `rate` vale el pedido en ambas rutas
+/// (1,0 por defecto). Idioma: `effective_language`.
 pub fn from_http(vreq: &ValidatedTtsRequest, voice: &Voice) -> (SynthesisRequest, Script) {
     let script = plan_script(&vreq.text, MarkupMode::Auto);
 
@@ -124,6 +124,7 @@ mod tests {
             name: "v".to_string(),
             language_id,
             xvector: Vec::new(),
+            compensation_rate: 1.0,
         }
     }
 
@@ -150,6 +151,12 @@ mod tests {
         let (stream, _) = from_http(&parse(body, true), &voice(None));
         assert_eq!(stream.chunk_frames, 4);
         assert_eq!(stream.rate, 1.0);
+        let body = r#"{"text":"Hola.","rate":1.2,"chunk_frames":4}"#;
+        let (stream_rate, _) = from_http(&parse(body, true), &voice(None));
+        assert!(
+            (stream_rate.rate - 1.2).abs() < 1e-6,
+            "en streaming el ritmo pedido también se aplica"
+        );
         assert_eq!(stream.max_frames, DEFAULT_MAX_FRAMES);
         assert!(stream.silent);
     }

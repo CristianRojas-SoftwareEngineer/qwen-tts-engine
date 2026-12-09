@@ -14,7 +14,7 @@ use qwen_core::config::{
 use qwen_core::{LcgRng, SamplingParams};
 use qwen_kernels::{ftz_on, ComputeRuntime, KernelDispatch};
 
-use crate::audio::{apply_gain, AudioSink};
+use crate::audio::{apply_gain, AudioSink, StretchSink};
 use crate::code_predictor::cp_predict;
 use crate::error::EngineError;
 use crate::model::{
@@ -229,6 +229,10 @@ pub(crate) fn generate_to_sink(
         req,
         abort,
     } = *job;
+    // El estirado vive aquí, sobre todo destino: la ganancia de `deliver` va justo antes
+    // de esta etapa, y su cierre vacía el colchón antes de cerrar el destino real.
+    let mut stretch_sink = StretchSink::new(req.rate, sink);
+    let sink: &mut (dyn AudioSink + Send) = &mut stretch_sink;
     let t_start = Instant::now();
     scratch.rng = LcgRng::new(req.sampling.seed);
 
@@ -585,7 +589,9 @@ pub(crate) fn generate_to_sink(
         max_backlog_frames: max_backlog,
         ttfa_ms,
         total_ms,
-        samples_produced,
+        // El timing devuelto cuenta muestras entregadas tras el estirado; el contador
+        // previo (`samples_produced`) queda para el registro de la generación.
+        samples_produced: stretch_sink.written(),
         leading_silence_frames,
         first_eos_frame,
     })

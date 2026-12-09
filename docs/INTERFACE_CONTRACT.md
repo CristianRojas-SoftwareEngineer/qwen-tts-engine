@@ -41,15 +41,15 @@
 | `--stdout` | off | Emite PCM crudo s16le 24 kHz mono a `stdout`, también con marcado; implica `--silent`. |
 | `--stream-chunk <n>` | `10` | Frames máximos por chunk (`clamp(2, 250)`). Rampa: `2` en el primer chunk y `min(n, 4 + 2 * (k / 8))` para `k = 0, 1, 2, ...` en los siguientes. |
 | `--volume <f>` | `1.0` | Ganancia lineal en `[0.0, 10.0]` aplicada sobre las muestras PCM con *clamp* a `[-1.0, 1.0]`. |
-| `--rate <f>` | `1.0` | Cambio de velocidad WSOLA en `[0.25, 4.0]` preservando el tono (incompatible con `--stdout`). |
+| `--rate <f>` | `1.0` | Cambio de velocidad WSOLA en `[0.25, 4.0]` preservando el tono, también con `--stdout`. |
 
 ### 1.4 Voces, clonación y marcado `0.6B`
 
 | Categoría | Flag(s) | Por defecto | Contrato y validación |
 |---|---|---|---|
 | **Clonación** | `--ref-audio <path>` | `None` | Lee la referencia antes de cargar el modelo y exige WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa falla con el comando `ffmpeg` para convertirla. La referencia se usa entera. Se recomiendan al menos 5 s de habla continua y limpia; el motor acepta referencias más cortas, pero su timbre se aleja del de una referencia larga (ADR-010). |
-| | `--save-voice <path>` | `None` | Guarda `.qvoice` v6; la voz se llama como el archivo (la extensión debe ser `.qvoice`; otra da `los archivos de voz deben ser .qvoice (se obtuvo <ruta>)`). Con idioma `-l` lo guarda; sin `-l` guarda «sin idioma». Sin `--text` ni `--serve`, crea el perfil y sale (`0`). Requiere `--ref-audio`. |
-| | `--load-voice <path>` | voz `default` incorporada | Carga `.qvoice` v6; la voz se llama como el archivo (sin extensión). Otra extensión o una versión distinta de la 6 → `exit 1`. Sin este flag ni `--ref-audio`, se usa la voz `default`. |
+| | `--save-voice <path>` | `None` | Guarda `.qvoice` v7; la voz se llama como el archivo (la extensión debe ser `.qvoice`; otra da `los archivos de voz deben ser .qvoice (se obtuvo <ruta>)`). Con idioma `-l` lo guarda; sin `-l` guarda «sin idioma». Sin `--text` ni `--serve`, crea el perfil y sale (`0`). Requiere `--ref-audio`. |
+| | `--load-voice <path>` | voz `default` incorporada | Carga `.qvoice` v7; la voz se llama como el archivo (sin extensión). Otra extensión o una versión distinta de la 7 → `exit 1`. Sin este flag ni `--ref-audio`, se usa la voz `default`. |
 | | Reglas de las opciones de voz (valen en todos los modos; la primera que falle da `exit 1`) | | 1) `--ref-audio` con `--load-voice`; 2) `--save-voice` sin `--ref-audio`. Una voz clonada se llama como el archivo de `--save-voice` (sin extensión) o, si no se guarda, como el WAV de `--ref-audio`. |
 | **Marcado y estilo** | Marcado en `--text` | sin flag propio | Síntesis multitramo con pausas `[pause:<s>]`, `[break:<s>]`, `[0.5]` o `\|`, y muletillas como `[hmm]`. Sirve para la entrega completa y para `--stdout` (mismo PCM, `NUMERIC_CONTRACT.md` §4, invariante 5). Un texto solo de pausas, sin nada que hablar, es un error (`Composición: nada que sintetizar`) en las dos entregas. El texto se sintetiza con su punto final, con y sin marcado (también con `--no-compose`): si no termina en puntuación final, se le añade un `.` (`,`, `;` y `:` finales se sustituyen por `.`), y con marcado solo se cierra el último tramo hablado. |
 | | `--compose-pause <s>` | `0.12` | Pausa entre tramos hablados seguidos del texto con marcado (no se aplica junto a las muletillas, que se funden). |
@@ -99,7 +99,7 @@
 | `rep_penalty` | `number` | `1.05` | Rango válido `[0.5, 2.0]`. |
 | `seed` | `integer` | `4` (`< 0` reloj) | Entero `0..=u32::MAX` fija semilla; omitido usa `DEFAULT_SEED = 4`; negativo usa reloj; `> u32::MAX` devuelve `400`. |
 | `volume` | `number` | `1.0` | Ganancia PCM lineal; rango válido `[0.0, 10.0]`. |
-| `rate` | `number` | `1.0` | Solo en `/v1/tts`: WSOLA que preserva el tono (`[0.25, 4.0]`). En `/v1/tts/stream` es un campo desconocido (`400`). |
+| `rate` | `number` | `1.0` | En ambas rutas: WSOLA que preserva el tono (`[0.25, 4.0]`). El motor lo compone además con la compensación guardada en la voz (ADR-011). |
 | `chunk_frames` | `integer` | `10` | Solo en `/v1/tts/stream`; se acota con `clamp(2, 250)`. En `/v1/tts` es un campo desconocido (`400`). |
 
 Un `null` cuenta como campo ausente. Cualquier otra clave da `400` con `campo desconocido '<clave>'`.
@@ -111,7 +111,7 @@ Toda petición se valida en `ValidatedTtsRequest::parse` antes de sintetizar:
 - Cuerpo JSON inválido, no objeto, `Content-Length` inválido o tamaño mayor que `1 MiB` → `400`.
 - `text` ausente, vacío, solo espacios en blanco (o `\n`/`\t`/`\r` escapados) o `> 8192` bytes → `400`.
 - `language` desconocido, o `voice` distinto de la voz cargada → `400`.
-- Campo desconocido, o que la ruta no admite (`rate` en `/v1/tts/stream`, `chunk_frames` en `/v1/tts`) → `400` con `campo desconocido '<clave>'`.
+- Campo desconocido, o que la ruta no admite (`chunk_frames` en `/v1/tts`) → `400` con `campo desconocido '<clave>'`.
 - `temperature` fuera de `[0.0, 2.0]`, `top_k` fuera de `[0, 3072]`, `top_p` fuera de `[0.0, 1.0]`, `rep_penalty` fuera de `[0.5, 2.0]`, `volume` fuera de `[0.0, 10.0]`, `rate` fuera de `[0.25, 4.0]` o `seed > u32::MAX` → `400`.
 - `chunk_frames` en `/v1/tts/stream` se acota silenciosamente a `[2, 250]`.
 
@@ -158,8 +158,8 @@ let model = Model06B::load(Path::new("models/qwen3-tts-0.6b-base"), &runtime, fa
   let voice = Voice::builtin_default(); // nombre: "default"
   let mut scratch = SessionScratch::new(); // reutilizable entre síntesis secuenciales
   ```
-- **Voz desde un `.qvoice` v6** (no toca el modelo): `Voice::load(path, silent)` o `Voice::from_qvoice(QVoiceFile, name)`. `load` llama a la voz como el archivo (sin extensión); `from_qvoice` usa el nombre dado.
-- **Voz clonada desde un WAV o muestras en memoria**: `clone_voice(&runtime, &model, ref_wav, &CloneOptions { language_id, silent })` lee el WAV (PCM mono de 16 bits a 24 kHz) y delega en `clone_voice_from_samples(&runtime, &model, samples_24khz, &opts)`, devolviendo el `QVoiceFile` listo para guardarse; la voz se construye con `Voice::from_qvoice`. Antes de calcular el x-vector se preprocesa la referencia con `preprocess_ref_audio` (pasa-altos a 70 Hz, recorte de silencios en los extremos, compactación de pausas internas largas y normalización RMS a −20 dBFS con techo de pico a −1 dBFS). La implementación oficial no preprocesa ni recorta; aquí se hace para estabilizar el *Attentive Statistics Pooling* del ECAPA-TDNN en grabaciones reales de archivo o micrófono. `preprocess_ref_audio` realiza únicamente acondicionamiento de señal y **no** incluye supresión de ruido ambiental (*denoising*): si la grabación proviene de un entorno ruidoso, es responsabilidad del invocador limpiarla antes de entregar los 24 kHz mono al motor. `Voice` no guarda archivos: `QVoiceFile` (`qwen-core`) es quien lee y escribe `.qvoice`.
+- **Voz desde un `.qvoice` v7** (no toca el modelo): `Voice::load(path, silent)` o `Voice::from_qvoice(QVoiceFile, name)`. `load` llama a la voz como el archivo (sin extensión); `from_qvoice` usa el nombre dado.
+- **Voz clonada desde un WAV o muestras en memoria**: `clone_voice(&runtime, &model, ref_wav, &CloneOptions { language_id, silent })` lee el WAV (PCM mono de 16 bits a 24 kHz) y delega en `clone_voice_from_samples(&runtime, &model, samples_24khz, &opts)`, devolviendo el `QVoiceFile` listo para guardarse; la voz se construye con `Voice::from_qvoice`. El x-vector se extrae del espectrograma mel de la referencia tal cual, sin preprocesado de la señal, comprimido a 1,5× en el dominio mel por interpolación de frames antes del ECAPA-TDNN (ADR-011). El motor **no** incluye supresión de ruido ambiental (*denoising*): si la grabación proviene de un entorno ruidoso, es responsabilidad del invocador limpiarla antes de entregar los 24 kHz mono al motor. `Voice` no guarda archivos: `QVoiceFile` (`qwen-core`) es quien lee y escribe `.qvoice`.
 
 ### 3.3 Síntesis: `Synthesizer`, `Script` y `Delivery`
 
@@ -190,7 +190,7 @@ synth.synthesize(
 ```
 
 - **`Script`**: `Plain(String)` (texto sin marcado) o `Spans(Vec<SpanSpec>)` (tramos hablados y pausas). `qwen_core::plan_script(text, MarkupMode::{Auto, Literal})` es el único sitio que divide el texto en tramos y que fija su punto final. Quien construye un `Script` directamente (por ejemplo `Script::Plain("Hello from Rust!")`) no recibe el punto y sintetiza el texto tal cual.
-- **`Delivery`**: `Buffer` devuelve todo el audio en `SynthesisOutput::samples`, con `time_stretch` (`rate`); `Stream(&mut sink)` entrega chunks al destino y rechaza `rate != 1.0`. Los dos dan el mismo PCM (`NUMERIC_CONTRACT.md` §4, invariante 5).
+- **`Delivery`**: `Buffer` devuelve todo el audio en `SynthesisOutput::samples`; `Stream(&mut sink)` entrega chunks al destino. Ambas entregas aplican el mismo estirado incremental dentro del productor común (ritmo efectivo: petición × compensación de la voz × tramo) y dan el mismo PCM, también con ritmo distinto de la unidad (`NUMERIC_CONTRACT.md` §4, invariante 5; ADR-011).
 - **`SynthesisRequest`**: `language_id` (ya resuelto con `effective_language(pedido, voz)`: pedido, voz o español), `sampling: SamplingParams` (`temperature`, `top_k`, `top_p`, `rep_penalty`, `seed`), `max_frames`, `chunk_frames`, `volume`, `rate`, `compose_pause_s` y `silent: bool`. Los valores por defecto (0,45 / 50 / 1,0 / 1,05 / 4, 8192 frames, chunks de 10) están en un solo sitio.
 - **Destinos de audio**: el trait `AudioSink` (`write_samples(&mut self, &[f32])` y `finish(&mut self)`) es el único destino del camino. `MemorySink` acumula `f32`; `EdgeRampSink<W: PcmWrite>` aplica las rampas de borde (5 ms de entrada, 40 ms de salida con retención) y convierte a PCM `s16le`, y no aplica ganancia (la aplica `synthesize` antes de escribir). `PcmWrite` (`write_pcm` y `finish`) tiene escritores incluidos —`StdoutWriter` y `Vec<u8>`— o uno propio.
 
@@ -263,7 +263,7 @@ Lo que un programa que usa el motor como proceso o por HTTP puede asumir. Cada g
 - **Proceso**:
   - Código de salida `0` en éxito y `1` en error de uso, validación o carga.
   - `--self-test` sale `0` si no hay fallos y `1` si los hay; `--caps` sale `0`; un flag desconocido sale distinto de `0`.
-  - El clonado (`-d <modelo> --ref-audio <wav> --save-voice <archivo>`, sin `--text`) sale `0` y deja un `.qvoice` v6 de 4112 bytes, sin idioma si no se pasó `-l`.
+  - El clonado (`-d <modelo> --ref-audio <wav> --save-voice <archivo>`, sin `--text`) sale `0` y deja un `.qvoice` v7 de 4116 bytes (compensación 0,75), sin idioma si no se pasó `-l` (ADR-011).
   - Una combinación no válida de opciones de voz sale `1` antes de cargar el modelo. Una referencia de clonado que no sea WAV PCM mono de 16 bits a 24 kHz sale `1` antes de cargar el modelo.
   - `--serve` no termina por sí solo y escucha en `--host` (por defecto `127.0.0.1`).
 - **`--watch-stdin`**: al cerrarse la entrada estándar, el proceso termina con `0` y abandona el trabajo en curso. En el clonado, si la entrada se cierra antes de terminar, no queda un `.qvoice` válido. El código de salida no distingue un abandono de un éxito: el cliente confirma el resultado por el archivo.
