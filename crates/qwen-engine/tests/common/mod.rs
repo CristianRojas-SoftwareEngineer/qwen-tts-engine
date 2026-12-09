@@ -4,11 +4,19 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Las pruebas con el modelo comparten el número de hilos de BLAS, que es global al proceso:
+/// si dos síntesis corren a la vez, el orden de las sumas cambia y los bits dejan de coincidir.
+/// Se ejecutan una a una (también dentro de un mismo binario de pruebas).
+pub static MODEL_LOCK: Mutex<()> = Mutex::new(());
 
 /// Carpeta temporal de una prueba. Se borra al soltar la guarda, también si la prueba falla,
 /// porque `Drop` corre al desenrollar el pánico.
+#[allow(dead_code)] // no todos los binarios de prueba que comparten este módulo lo usan
 pub struct TestDir(PathBuf);
 
+#[allow(dead_code)] // no todos los binarios de prueba que comparten este módulo lo usan
 impl TestDir {
     /// Crea la carpeta `name` en el temporal del sistema, descartando un resto previo.
     pub fn new(name: &str) -> Self {

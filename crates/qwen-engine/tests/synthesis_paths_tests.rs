@@ -125,6 +125,7 @@ fn test_voice_load_on_construction() {
 
 #[test]
 fn test_buffer_and_stream_deliver_same_pcm_and_clone_bytes() {
+    let _serial = common::MODEL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let runtime = ComputeRuntime::new(Some(4));
     let Some(model) = load_model(&runtime) else {
         eprintln!(
@@ -295,6 +296,7 @@ fn test_buffer_and_stream_deliver_same_pcm_and_clone_bytes() {
 /// mismo audio en ambas entregas, también con ritmo distinto de la unidad.
 #[test]
 fn test_plain_and_single_span_equivalence_with_rate() {
+    let _serial = common::MODEL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let runtime = ComputeRuntime::new(Some(4));
     let Some(model) = load_model(&runtime) else {
         eprintln!("Se omite test_plain_and_single_span_equivalence_with_rate (falta el modelo)");

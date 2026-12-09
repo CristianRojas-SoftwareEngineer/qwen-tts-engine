@@ -183,6 +183,7 @@ fn test_markup_unknown_tag_and_pause() {
 
 #[test]
 fn test_clone_from_default_voice_e2e() {
+    let _serial = common::MODEL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = repo_root();
     let base_dir = root.join("models/qwen3-tts-0.6b-base");
     if !base_dir.exists() {
