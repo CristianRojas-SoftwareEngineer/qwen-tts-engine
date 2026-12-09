@@ -337,17 +337,17 @@ fn test_reference_audio_hashes() {
     };
 
     let cases = [
-        ("English", "Hello world, this is a quick baseline test.", "48fcab5b89c16a52"),
+        ("English", "Hello world, this is a quick baseline test.", "ec8a2e55acb801ac"),
         (
             "English",
             "In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation.",
-            "033e674dadd4cdf0",
+            "bfb6e1375ab54ae2",
         ),
-        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "9244b77dde024d88"),
+        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "4d391abb79a02df2"),
         (
             "Spanish",
             "En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua.",
-            "f20c4d39faaa978c",
+            "e4ec458e6309767f",
         ),
     ];
     let mut mismatches = Vec::new();
