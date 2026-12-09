@@ -780,6 +780,12 @@ impl StretchStage {
     fn beam_drain_final(&mut self, out: &mut Vec<f32>) {
         if !self.beam.is_empty() {
             let best = self.beam_best_idx();
+            // La mejor por puntuación media puede tener un paso menos que las trayectorias
+            // que completaron la última ventana (su media cubre menos transiciones y las
+            // que no caben sin otra ventana completa dejan de expandirse antes): el relleno
+            // centrado parte de su propio paso nominal, no del global, para no perder ese
+            // salto al cerrar.
+            let best_steps = self.beam[best].steps;
             let pending: Vec<usize> = self.beam[best].pending.drain(..).collect();
             for start in pending {
                 let next_oy = self.oy + self.hs;
@@ -791,6 +797,7 @@ impl StretchStage {
                 self.drain_output();
             }
             self.beam.clear();
+            self.nominal = best_steps as f64 * self.ha;
         }
         loop {
             let nominal_next = self.nominal + self.ha;
