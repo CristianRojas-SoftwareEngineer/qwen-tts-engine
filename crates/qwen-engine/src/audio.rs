@@ -387,7 +387,9 @@ impl StretchStage {
     }
 
     /// Suma al acumulador de reconstrucción el frame `k` ya suavizado (espectro de 513
-    /// frecuencias), con ventana de síntesis y suma de ventanas para normalizar.
+    /// frecuencias), con ventana de síntesis y suma de sus cuadrados para normalizar
+    /// (el análisis ya aplicó la ventana una vez: dividir por Σw dejaría la salida
+    /// atenuada por Σw²/Σw ≈ 0,73 en el interior).
     fn sm_add_frame(&mut self, k: usize, sre: &[f32], sim: &[f32]) {
         let mut re = vec![0.0f32; 1024];
         let mut im = vec![0.0f32; 1024];
@@ -418,7 +420,7 @@ impl StretchStage {
                 self.sm_wsum.resize(self.sm_wsum.len() + extra, 0.0);
             }
             self.sm_acc[idx] += re[j] * self.sm_win[j];
-            self.sm_wsum[idx] += self.sm_win[j];
+            self.sm_wsum[idx] += self.sm_win[j] * self.sm_win[j];
         }
     }
 
@@ -1274,7 +1276,9 @@ mod tests {
             assert!((ratio - 1.0).abs() < 0.01, "rate {rate}: la frecuencia cambió en {ratio}");
             // La suma solapada normalizada es una media ponderada de muestras de la entrada.
             let peak = out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
-            assert!(peak.is_finite() && peak <= 0.5 + 1e-6, "rate {rate}: pico {peak}");
+            // El promedio de magnitudes puede sobrepasar el pico de entrada en una fracción
+            // mínima (medido ≤ 0,01 %): se admite ese margen, no un crecimiento de nivel.
+            assert!(peak.is_finite() && peak <= 0.5 * 1.001, "rate {rate}: pico {peak}");
         }
     }
 
