@@ -157,15 +157,25 @@ enum BeamStep {
 
 /// Etapa incremental de estiramiento temporal WSOLA: produce el mismo resultado que
 /// procesar el audio completo, pero aceptando muestras por trozos y emitiendo cada salto
-/// de salida cuando su solapamiento está cerrado. La siguiente ventana se decide con una
-/// búsqueda en haz de 8 trayectorias que se compromete con un retardo fijo de 8 ventanas:
-/// para decidirla se exigen las candidatas completas de la búsqueda, así que la anticipación
-/// de entrada es la de la búsqueda (`1024 + 256 + 512·rate`) más 8 pasos de avance.
+/// de salida cuando su solapamiento está cerrado.
+///
+/// El empalme se decide con una búsqueda en haz de 8 trayectorias: cada una se expande con
+/// sus 8 mejores candidatas por correlación normalizada del solapamiento (primera mitad),
+/// penalización por desvío de `0,05·|desvío|/tol` y bonificación de fase por periodo cuando
+/// la autocorrelación de la continuación natural es fiable (ratio ≥ 0,3). El haz se
+/// compromete con un retardo fijo de 8 ventanas (4096 muestras de salida, ≈171 ms): al
+/// llegar al paso 8 se emite la ventana más antigua de la mejor trayectoria, y al cerrar se
+/// vacía por la mejor restante. Para decidir cada paso se exigen las candidatas completas,
+/// así que la anticipación de entrada suma la de la búsqueda (`1024 + 256 + 512·rate`
+/// muestras ya suavizadas) y 8 pasos de avance (`8·512·rate`).
 ///
 /// Cuando el ritmo no es la unidad, la alimentación pasa antes por un suavizado espectral
-/// temporal incremental (magnitudes STFT de frames de 1024 con salto 256 suavizadas con
-/// sus vecinos inmediatos y fase conservada, reconstrucción por solapamiento normalizada):
-/// solo actúa con estirado, así que a ritmo 1,0 la etapa sigue devolviendo la entrada intacta.
+/// temporal incremental: magnitudes STFT de frames de 1024 con salto 256 suavizadas
+/// `[0,25, 0,50, 0,25]` con los vecinos inmediatos y fase conservada (el primer y el último
+/// frame quedan sin suavizar), frames anclados en múltiplos de 256 con relleno reflectivo
+/// de 512 muestras en ambos bordes y reconstrucción por solapamiento normalizada, con un
+/// frame de anticipación. Solo actúa con estirado: a ritmo 1,0 la etapa devuelve la entrada
+/// intacta, y con menos de 16 muestras también.
 pub struct StretchStage {
     rate: f32,
     bypass: bool,
@@ -941,7 +951,8 @@ impl AudioSink for MemorySink {
     }
 }
 
-/// Destino envolvente que aplica la etapa de estirado y reenvía al destino interno.
+/// Destino envolvente que aplica la etapa de estirado (suavizado espectral previo y empalme
+/// WSOLA en haz, ver `StretchStage`) y reenvía al destino interno.
 /// El umbral de paso conserva el de `plain_buffer`: un ritmo a 10⁻⁴ de la unidad o menos
 /// no estira; el resto lo sanea la propia etapa.
 pub struct StretchSink<'a> {
