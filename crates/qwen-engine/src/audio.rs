@@ -3,6 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -34,11 +35,84 @@ fn hann_window(n: usize) -> Vec<f32> {
     win
 }
 
+/// Transformada de Fourier discreta (FFT) radix-2 en sitio: directa con el signo habitual e
+/// inversa escalada por `1/n`. Solo se usa con longitudes potencia de dos.
+fn fft_radix2_dir(re: &mut [f32], im: &mut [f32], inverse: bool) {
+    let n = re.len();
+    let log2n = n.trailing_zeros() as usize;
+    for i in 0..n {
+        let mut j = 0usize;
+        for b in 0..log2n {
+            if (i & (1 << b)) != 0 {
+                j |= 1 << (log2n - 1 - b);
+            }
+        }
+        if j > i {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    for s in 1..=log2n {
+        let m = 1usize << s;
+        let half = m >> 1;
+        let sign = if inverse { 2.0f32 } else { -2.0f32 };
+        let angle = sign * std::f32::consts::PI / (m as f32);
+        let wm_re = angle.cos();
+        let wm_im = angle.sin();
+        for k in (0..n).step_by(m) {
+            let mut w_re = 1.0f32;
+            let mut w_im = 0.0f32;
+            for j in 0..half {
+                let idx1 = k + j;
+                let idx2 = k + j + half;
+                let t_re = w_re * re[idx2] - w_im * im[idx2];
+                let t_im = w_re * im[idx2] + w_im * re[idx2];
+                re[idx2] = re[idx1] - t_re;
+                im[idx2] = im[idx1] - t_im;
+                re[idx1] += t_re;
+                im[idx1] += t_im;
+                let new_w_re = w_re * wm_re - w_im * wm_im;
+                w_im = w_re * wm_im + w_im * wm_re;
+                w_re = new_w_re;
+            }
+        }
+    }
+    if inverse {
+        let scale = 1.0f32 / (n as f32);
+        for v in re.iter_mut() {
+            *v *= scale;
+        }
+        for v in im.iter_mut() {
+            *v *= scale;
+        }
+    }
+}
+
+/// Índice reflejado sin repetir el extremo, como el acolchado reflectivo: el periodo es
+/// `2·(len−1)` y la segunda mitad del periodo espeja la primera.
+fn reflect_index(idx: isize, len: usize) -> usize {
+    if len <= 1 {
+        return 0;
+    }
+    let period = 2 * (len as isize - 1);
+    let m = idx.rem_euclid(period) as usize;
+    if m >= len {
+        2 * len - 2 - m
+    } else {
+        m
+    }
+}
+
 /// Etapa incremental de estiramiento temporal WSOLA: produce el mismo resultado que
 /// procesar el audio completo, pero aceptando muestras por trozos y emitiendo cada salto
 /// de salida cuando su solapamiento está cerrado. Para decidir la siguiente ventana se
 /// exigen las candidatas completas de la búsqueda, así que la anticipación de entrada es
 /// de hasta `1024 + 256 + 512·rate` muestras.
+///
+/// Cuando el ritmo no es la unidad, la alimentación pasa antes por un suavizado espectral
+/// temporal incremental (magnitudes STFT de frames de 1024 con salto 256 suavizadas con
+/// sus vecinos inmediatos y fase conservada, reconstrucción por solapamiento normalizada):
+/// solo actúa con estirado, así que a ritmo 1,0 la etapa sigue devolviendo la entrada intacta.
 pub struct StretchStage {
     rate: f32,
     bypass: bool,
@@ -59,6 +133,19 @@ pub struct StretchStage {
     done: bool,
     finished: bool,
     emitted: usize,
+    // Estado del suavizado espectral previo (inactivo en bypass).
+    sm_win: Vec<f32>,
+    sm_raw: Vec<f32>,
+    sm_raw_base: usize,
+    sm_in_total: usize,
+    sm_next_frame: usize,
+    sm_pending: VecDeque<(Vec<f32>, Vec<f32>)>,
+    sm_prev_mag: Vec<f32>,
+    sm_smoothed_up_to: isize,
+    sm_acc: Vec<f32>,
+    sm_wsum: Vec<f32>,
+    sm_acc_base: usize,
+    sm_emitted: usize,
 }
 
 impl StretchStage {
@@ -90,6 +177,18 @@ impl StretchStage {
             done: false,
             finished: false,
             emitted: 0,
+            sm_win: hann_window(1024),
+            sm_raw: Vec::new(),
+            sm_raw_base: 0,
+            sm_in_total: 0,
+            sm_next_frame: 0,
+            sm_pending: VecDeque::new(),
+            sm_prev_mag: Vec::new(),
+            sm_smoothed_up_to: -1,
+            sm_acc: Vec::new(),
+            sm_wsum: Vec::new(),
+            sm_acc_base: 0,
+            sm_emitted: 0,
         }
     }
 
@@ -101,7 +200,10 @@ impl StretchStage {
         if self.bypass {
             return samples.to_vec();
         }
-        self.in_buf.extend_from_slice(samples);
+        self.sm_raw.extend_from_slice(samples);
+        self.sm_in_total += samples.len();
+        let smoothed = self.sm_advance(false);
+        self.in_buf.extend_from_slice(&smoothed);
         let mut out = Vec::new();
         self.process(false, &mut out);
         out
@@ -116,10 +218,14 @@ impl StretchStage {
         if self.bypass {
             return Vec::new();
         }
-        let total = self.total_in();
-        if total < 16 {
-            return self.in_buf.clone();
+        // Con menos de 16 muestras no hay geometría de frames: la entrada pasa intacta, como
+        // siempre, sin que el suavizado llegue a tocarla.
+        if self.sm_in_total < 16 {
+            return self.sm_raw.clone();
         }
+        let smoothed = self.sm_advance(true);
+        self.in_buf.extend_from_slice(&smoothed);
+        let total = self.total_in();
         if total < self.n && self.emitted == 0 && !self.added {
             // Sin ninguna ventana cerrada aún, la geometría por lotes es la de la entrada completa.
             self.n = total;
@@ -185,6 +291,171 @@ impl StretchStage {
             self.in_buf.drain(..d);
             self.in_base = keep;
         }
+    }
+
+    /// Espectro (513 frecuencias) del frame `k`: ventana de 1024 anclada en `k·256 − 512`,
+    /// centrada en múltiplos de 256 desde el inicio. Al cerrar se refleja en ambos bordes;
+    /// en streaming el frame solo se calcula con sus muestras reales ya recibidas (a la
+    /// izquierda, el reflejo de los índices negativos exige haber recibido 513 muestras).
+    fn sm_frame_spectrum(&self, k: usize, finishing: bool) -> (Vec<f32>, Vec<f32>) {
+        let mut re = vec![0.0f32; 1024];
+        let mut im = vec![0.0f32; 1024];
+        for j in 0..1024 {
+            let idx = k as isize * 256 - 512 + j as isize;
+            let s = if finishing {
+                let r = reflect_index(idx, self.sm_in_total);
+                self.sm_raw[r - self.sm_raw_base]
+            } else if idx < 0 {
+                let r = (-idx) as usize;
+                self.sm_raw[r - self.sm_raw_base]
+            } else {
+                self.sm_raw[idx as usize - self.sm_raw_base]
+            };
+            re[j] = s * self.sm_win[j];
+        }
+        fft_radix2_dir(&mut re, &mut im, false);
+        (re[..513].to_vec(), im[..513].to_vec())
+    }
+
+    /// Suma al acumulador de reconstrucción el frame `k` ya suavizado (espectro de 513
+    /// frecuencias), con ventana de síntesis y suma de ventanas para normalizar.
+    fn sm_add_frame(&mut self, k: usize, sre: &[f32], sim: &[f32]) {
+        let mut re = vec![0.0f32; 1024];
+        let mut im = vec![0.0f32; 1024];
+        for i in 0..513 {
+            re[i] = sre[i];
+            im[i] = sim[i];
+        }
+        im[512] = 0.0;
+        for i in 1..512 {
+            re[1024 - i] = re[i];
+            im[1024 - i] = -im[i];
+        }
+        fft_radix2_dir(&mut re, &mut im, true);
+        let start = k as isize * 256 - 512;
+        for j in 0..1024 {
+            let p = start + j as isize;
+            if p < 0 {
+                continue;
+            }
+            let p = p as usize;
+            if p >= self.sm_in_total {
+                continue;
+            }
+            let idx = p - self.sm_acc_base;
+            if idx >= self.sm_acc.len() {
+                let extra = idx + 1 - self.sm_acc.len();
+                self.sm_acc.resize(self.sm_acc.len() + extra, 0.0);
+                self.sm_wsum.resize(self.sm_wsum.len() + extra, 0.0);
+            }
+            self.sm_acc[idx] += re[j] * self.sm_win[j];
+            self.sm_wsum[idx] += self.sm_win[j];
+        }
+    }
+
+    /// Avanza el suavizado: calcula los espectros de los frames ya completos, suaviza los
+    /// que tienen vecino derecho (el primero y, al cerrar, el último quedan sin suavizar,
+    /// como en el procesado por lotes) y emite las muestras cuyo solapamiento está cerrado.
+    /// Devuelve las muestras suavizadas ya cerradas, en orden.
+    fn sm_advance(&mut self, finishing: bool) -> Vec<f32> {
+        let total = self.sm_in_total;
+        let last_frame = total / 256;
+        loop {
+            let k = self.sm_next_frame;
+            if finishing {
+                if k > last_frame {
+                    break;
+                }
+            } else if total < 513 || total <= k * 256 + 511 {
+                break;
+            }
+            let spec = self.sm_frame_spectrum(k, finishing);
+            self.sm_pending.push_back(spec);
+            self.sm_next_frame += 1;
+        }
+        loop {
+            let k = (self.sm_smoothed_up_to + 1) as usize;
+            if self.sm_pending.is_empty() || (finishing && k > last_frame) {
+                break;
+            }
+            let (front_re, front_im) = (&self.sm_pending[0].0, &self.sm_pending[0].1);
+            let mag_k: Vec<f32> = front_re
+                .iter()
+                .zip(front_im.iter())
+                .map(|(&a, &b)| (a * a + b * b).sqrt())
+                .collect();
+            let smoothed_mag: Vec<f32> = if k == 0 || (finishing && k == last_frame) {
+                mag_k.clone()
+            } else if self.sm_pending.len() >= 2 && !self.sm_prev_mag.is_empty() {
+                let (next_re, next_im) = (&self.sm_pending[1].0, &self.sm_pending[1].1);
+                (0..513)
+                    .map(|i| {
+                        let mn =
+                            (next_re[i] * next_re[i] + next_im[i] * next_im[i]).sqrt();
+                        0.25 * self.sm_prev_mag[i] + 0.5 * mag_k[i] + 0.25 * mn
+                    })
+                    .collect()
+            } else {
+                break;
+            };
+            let (sre, sim) = self.sm_pending.pop_front().unwrap();
+            let mut out_re = vec![0.0f32; 513];
+            let mut out_im = vec![0.0f32; 513];
+            for i in 0..513 {
+                let scale = if mag_k[i] > 1e-12 {
+                    smoothed_mag[i] / mag_k[i]
+                } else {
+                    0.0
+                };
+                out_re[i] = sre[i] * scale;
+                out_im[i] = sim[i] * scale;
+            }
+            self.sm_add_frame(k, &out_re, &out_im);
+            self.sm_smoothed_up_to = k as isize;
+            self.sm_prev_mag = mag_k;
+        }
+        let mut out = Vec::new();
+        loop {
+            let p = self.sm_emitted;
+            if p >= total {
+                break;
+            }
+            if !finishing {
+                // La última muestra que el frame `smoothed_up_to` puede cerrar: los frames
+                // posteriores empiezan después de `p` y ya no lo tocan.
+                let k_hi = ((p + 512) / 256) as isize;
+                if k_hi > self.sm_smoothed_up_to {
+                    break;
+                }
+            }
+            let idx = p - self.sm_acc_base;
+            let v = if idx < self.sm_acc.len() && self.sm_wsum[idx] > 1e-6 {
+                self.sm_acc[idx] / self.sm_wsum[idx].max(1e-12)
+            } else {
+                0.0
+            };
+            out.push(v);
+            self.sm_emitted += 1;
+        }
+        if self.sm_acc_base < self.sm_emitted {
+            let d = self.sm_emitted - self.sm_acc_base;
+            self.sm_acc.drain(..d);
+            self.sm_wsum.drain(..d);
+            self.sm_acc_base = self.sm_emitted;
+        }
+        // La materia prima solo hace falta desde el próximo frame sin calcular (hacia
+        // atrás, el reflejo de los dos primeros exige conservar el principio).
+        let keep_raw = if self.sm_next_frame <= 2 {
+            0
+        } else {
+            self.sm_next_frame * 256 - 512
+        };
+        if keep_raw > self.sm_raw_base && keep_raw < total {
+            let d = keep_raw - self.sm_raw_base;
+            self.sm_raw.drain(..d);
+            self.sm_raw_base = keep_raw;
+        }
+        out
     }
 
     fn process(&mut self, end: bool, out: &mut Vec<f32>) {
@@ -755,23 +1026,65 @@ mod tests {
 
     #[test]
     fn stretch_stage_lookahead_at_design_rate() {
+        // Con el suavizado previo, la anticipación suma su retardo: las primeras 1024 muestras
+        // suavizadas exigen el frame 6 del suavizado (su vecino derecho cierra la muestra
+        // 1023), es decir 2048 muestras de entrada; y el segundo salto del WSOLA exige 1664
+        // muestras suavizadas, que cierran con el frame 9 (2816 de entrada).
         let input = sine_220(1);
         let mut stage = StretchStage::new(0.75);
         assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
+        assert!(
+            stage.push(&input[1023..2047]).is_empty(),
+            "aún no hay 1024 muestras suavizadas que cierren la primera ventana"
+        );
         assert_eq!(
-            stage.push(&input[1023..1024]).len(),
+            stage.push(&input[2047..2048]).len(),
             512,
             "la primera ventana cierra el primer salto"
         );
         assert!(
-            stage.push(&input[1024..1663]).is_empty(),
-            "la búsqueda siguiente aún no tiene todas las candidatas"
+            stage.push(&input[2048..2815]).is_empty(),
+            "la búsqueda siguiente aún no tiene todas las candidatas suavizadas"
         );
         assert_eq!(
-            stage.push(&input[1663..1664]).len(),
+            stage.push(&input[2815..2816]).len(),
             512,
-            "con 1664 muestras de entrada se decide y cierra el segundo salto"
+            "con 2816 muestras de entrada se decide y cierra el segundo salto"
         );
+    }
+
+    #[test]
+    fn stretch_stage_smoothing_matches_batch_for_irregular_chunking() {
+        // Señal no estacionaria (envolvente y dos tonos variables): el suavizado por trozos
+        // arbitrarios debe dar exactamente el resultado por lotes, y el bypass a ritmo 1,0
+        // o sin tasa válida debe devolverla intacta.
+        let mut seed = 0x2545_f491u32;
+        let input: Vec<f32> = (0..48_000)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let ruido = (seed >> 8) as f32 / 16_777_216.0 - 0.5;
+                let t = i as f32 / SAMPLE_RATE as f32;
+                let envolvente = 0.4 + 0.3 * (2.0 * std::f32::consts::PI * 0.7 * t).sin();
+                envolvente
+                    * (0.4 * (2.0 * std::f32::consts::PI * 330.0 * t).sin()
+                        + 0.3 * ruido)
+            })
+            .collect();
+        for rate in [1.0f32, 0.0, f32::NAN] {
+            assert_eq!(time_stretch(&input, rate), input, "bypass con tasa {rate}");
+        }
+        for rate in [0.75f32, 1.5] {
+            let expected = time_stretch(&input, rate);
+            for chunk in [1usize, 7, 255, 256, 257, 511, 513, 1024, 1920, 100_000] {
+                let mut stage = StretchStage::new(rate);
+                let mut out = Vec::new();
+                for part in input.chunks(chunk) {
+                    out.extend(stage.push(part));
+                }
+                out.extend(stage.finish());
+                assert_eq!(out, expected, "rate {rate} con trozos de {chunk}");
+            }
+        }
     }
 
     #[test]
