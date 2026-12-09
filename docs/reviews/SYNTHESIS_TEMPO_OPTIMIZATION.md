@@ -611,3 +611,38 @@ de convergencia no cierra el cambio.
   según la prueba definida en §7.4.
 - Ningún camino nuevo de síntesis puede añadirse sin heredar la etapa, y la prueba de equivalencia
   lo detecta.
+
+---
+
+## 12. Índice de evidencia conservada de la búsqueda del estirador
+
+El comportamiento actual del estirador (suavizado espectral previo dentro de `StretchStage` y
+empalme en haz de 8 trayectorias con retardo acotado) está decidido y evidenciado en
+[ADR-011](../adr/011-synthesis-tempo.md) (Decisión 7). Los experimentos que lo sustentan vivieron
+en `C:\Users\Cristian\AppData\Local\Temp\opencode\tempo-focus\` y `tempo-baseline\`; tras la
+limpieza se conserva allí únicamente la evidencia resumida (informes, JSON, registros y scripts
+pequeños) y los insumos de la verificación final, y se han eliminado los artefactos regenerables
+(compilaciones `target/`, ejecutables y librerías de arneses, WAV de síntesis y cachés).
+
+Insumos conservados expresamente (SHA-256, primeros 16 hex):
+
+| Artefacto | Ruta | SHA-256 (16) |
+|---|---|---|
+| WAV de laboratorio de la combinación (suave+beam8, semilla 8) | `tempo-focus\genp095-combinacion\fase2\pri-g095dec-corta-s8__suave-beam875.wav` | `f0ecfb7b32171655` |
+| Perfil genp095 con compensación 0,75 | `tempo-focus\genp095-validacion\perfiles\principal-genp095-c075.qvoice` | `02b2801ec489e167` |
+| Perfil base (crudo, compensación 1,0) | `tempo-focus\genp095-validacion\perfiles\principal-base.qvoice` | `4582675fc98ff2dd` |
+| Perfil `default` anterior a la técnica | `tempo-baseline\escuchar-default\viejo-default.qvoice` | `c268601dc977586f` |
+| Fuentes del arnés `rtf_measure` | `tempo-fit-extract\src\main.rs` | `4cbffee79ea66af0` |
+| | `tempo-fit-extract\src\bin\rtf_measure.rs` | `2ca53caad97de5ac` |
+| | `tempo-fit-extract\src\bin\mel_variants.rs` | `2fdb6f9f302e0da6` |
+
+Informes y resultados conservados por experimento (bajo `tempo-focus\`): `genp095-diagnostico\`
+(INFORME y fases de mel, ECAPA, varianza, estirado y holdout), `genp095-estirador\` (INFORME,
+protocolos, resultados factoriales de la réplica y del combo, escucha), `genp095-estrategias\`
+(INFORME y fases de muestreo, repetición, estirado, pulido y presupuesto), `genp095-combinacion\`
+(protocolo factorial congelado, `fase2\generacion.json`, `fase3\resumen.md` del holdout y registro
+de la escucha), `genp095-correccion\` (INFORME y caminos de corrección), `genp095-validacion\`
+(INFORME y PROTOCOLO), `genp090\`, `top5\`, `mel-arealin\`, `st-hop256\` y `g24p102f\` (informes,
+JSON de evaluación y scripts). Los scripts que definen los algoritmos del laboratorio se conservan
+en `genp095-estrategias\scripts\pulido.py` (suavizado espectral), `estirador_avanzado.py` (haz) y
+`genp095-combinacion\scripts\factorial.py` (factorial suave × estirador).
