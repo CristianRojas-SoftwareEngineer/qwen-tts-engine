@@ -423,7 +423,7 @@ impl StretchStage {
     fn sm_frame_spectrum(&self, k: usize, finishing: bool) -> (Vec<f32>, Vec<f32>) {
         let mut re = vec![0.0f32; 1024];
         let mut im = vec![0.0f32; 1024];
-        for j in 0..1024 {
+        for (j, slot) in re.iter_mut().enumerate() {
             let idx = k as isize * 256 - 512 + j as isize;
             let s = if finishing {
                 let r = reflect_index(idx, self.sm_in_total);
@@ -434,7 +434,8 @@ impl StretchStage {
             } else {
                 self.sm_raw[idx as usize - self.sm_raw_base]
             };
-            re[j] = s * self.sm_win[j];
+            let w = self.sm_win[j];
+            *slot = s * w;
         }
         fft_radix2_dir(&mut re, &mut im, false);
         (re[..513].to_vec(), im[..513].to_vec())
@@ -447,10 +448,8 @@ impl StretchStage {
     fn sm_add_frame(&mut self, k: usize, sre: &[f32], sim: &[f32]) {
         let mut re = vec![0.0f32; 1024];
         let mut im = vec![0.0f32; 1024];
-        for i in 0..513 {
-            re[i] = sre[i];
-            im[i] = sim[i];
-        }
+        re[..513].copy_from_slice(&sre[..513]);
+        im[..513].copy_from_slice(&sim[..513]);
         im[512] = 0.0;
         for i in 1..512 {
             re[1024 - i] = re[i];
@@ -458,7 +457,7 @@ impl StretchStage {
         }
         fft_radix2_dir(&mut re, &mut im, true);
         let start = k as isize * 256 - 512;
-        for j in 0..1024 {
+        for (j, &rv) in re.iter().enumerate() {
             let p = start + j as isize;
             if p < 0 {
                 continue;
@@ -473,8 +472,9 @@ impl StretchStage {
                 self.sm_acc.resize(self.sm_acc.len() + extra, 0.0);
                 self.sm_wsum.resize(self.sm_wsum.len() + extra, 0.0);
             }
-            self.sm_acc[idx] += re[j] * self.sm_win[j];
-            self.sm_wsum[idx] += self.sm_win[j] * self.sm_win[j];
+            let w = self.sm_win[j];
+            self.sm_acc[idx] += rv * w;
+            self.sm_wsum[idx] += w * w;
         }
     }
 
@@ -698,7 +698,7 @@ impl StretchStage {
                 let corr = num / ((enc * enn).sqrt() + 1e-12);
                 let mut trans = corr - pen_scale * ((s as isize - center).abs() as f32);
                 if let Some(p) = period {
-                    let d = ((s as isize - tstart as isize).abs() as usize) % p;
+                    let d = ((s as isize - tstart as isize).unsigned_abs()) % p;
                     let dist = d.min(p - d) as f32;
                     trans += 0.05 * (1.0 - dist / (p as f32));
                 }
