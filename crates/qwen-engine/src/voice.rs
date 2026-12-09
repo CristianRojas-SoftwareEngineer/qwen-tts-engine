@@ -157,9 +157,50 @@ fn compress_mel_frames(mel: &[f32], n_frames: usize, rate: f64) -> (Vec<f32>, us
     (compressed, out_frames)
 }
 
+/// RMS objetivo de los tramos sonoros de la referencia al clonar.
+const REF_VOICED_RMS: f64 = 0.1;
+
+/// Escala la ganancia de la referencia para que el RMS de sus tramos sonoros sea
+/// `REF_VOICED_RMS`. Los tramos sonoros son los frames de 10 ms cuyo RMS supera en
+/// 40 dB al frame más fuerte de la propia señal: el umbral relativo hace la escala
+/// invariante a la ganancia de entrada y a los silencios añadidos. Solo cambia la
+/// ganancia (no filtra ni recorta); sin tramos sonoros devuelve la entrada intacta.
+fn normalize_ref_rms(samples: &[f32]) -> Vec<f32> {
+    const FRAME: usize = 240;
+    if samples.is_empty() {
+        return Vec::new();
+    }
+    let frame_rms: Vec<f64> = samples
+        .chunks(FRAME)
+        .map(|f| {
+            let ss: f64 = f.iter().map(|&v| (v as f64) * (v as f64)).sum();
+            (ss / f.len() as f64).sqrt()
+        })
+        .collect();
+    let max_rms = frame_rms.iter().copied().fold(0.0f64, f64::max);
+    if max_rms <= 0.0 {
+        return samples.to_vec();
+    }
+    let threshold = max_rms * 0.01;
+    let (mut ss, mut count) = (0.0f64, 0usize);
+    for (i, &fr) in frame_rms.iter().enumerate() {
+        if fr > threshold {
+            let f = &samples[i * FRAME..((i + 1) * FRAME).min(samples.len())];
+            ss += f.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>();
+            count += f.len();
+        }
+    }
+    if count == 0 {
+        return samples.to_vec();
+    }
+    let gain = (REF_VOICED_RMS / (ss / count as f64).sqrt()) as f32;
+    samples.iter().map(|&v| v * gain).collect()
+}
+
 /// Clona una voz desde muestras PCM `f32` mono a 24 kHz en memoria.
 ///
-/// Extrae el espectrograma mel de la referencia tal cual (sin preprocesado de la señal),
+/// Escala la ganancia de la referencia ([`normalize_ref_rms`]), extrae su espectrograma
+/// mel sin filtrar ni recortar la señal,
 /// lo comprime a 1,5× en el dominio mel con [`compress_mel_frames`] y extrae el x-vector
 /// de ese mel acelerado: el modelo imita un habla más rápida desde la huella y el perfil
 /// guarda la compensación fija 0,75 para devolver el ritmo natural al sintetizar. Es el
@@ -170,7 +211,8 @@ pub fn clone_voice_from_samples(
     samples_24khz: &[f32],
     opts: &CloneOptions,
 ) -> Result<QVoiceFile, EngineError> {
-    let (mel, n_frames) = mel_spectrogram(samples_24khz)?;
+    let samples_24khz = normalize_ref_rms(samples_24khz);
+    let (mel, n_frames) = mel_spectrogram(&samples_24khz)?;
     let (compressed, out_frames) = compress_mel_frames(&mel, n_frames, 1.5);
     if !opts.silent {
         eprintln!("Espectrograma mel: {out_frames} frames x {MEL_DIM} mels");
@@ -244,6 +286,42 @@ mod tests {
             );
         }
         assert_eq!(compress_mel_frames(&[], 0, 1.5), (Vec::new(), 0));
+    }
+
+    #[test]
+    fn normalize_ref_rms_targets_voiced_level_invariance() {
+        let sine = |n: usize| -> Vec<f32> {
+            (0..n)
+                .map(|i| {
+                    0.05f32
+                        * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 24000.0).sin()
+                })
+                .collect()
+        };
+        let mut x = vec![0.0f32; 12_000];
+        x.extend(sine(24_000));
+        x.extend(vec![0.0f32; 12_000]);
+        let y = normalize_ref_rms(&x);
+        let voiced = &y[12_000..36_000];
+        let rms = (voiced.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>()
+            / voiced.len() as f64)
+            .sqrt();
+        assert!((rms - REF_VOICED_RMS).abs() < 1e-3, "RMS sonoro {rms}");
+
+        // Invariante a la ganancia de entrada y a silencios añadidos: la misma voz a
+        // −12 dB y con más silencio normaliza a la misma forma de onda sonora.
+        let mut x2 = vec![0.0f32; 24_000];
+        x2.extend(sine(24_000).iter().map(|&v| v * 0.25));
+        x2.extend(vec![0.0f32; 24_000]);
+        let y2 = normalize_ref_rms(&x2);
+        let voiced2 = &y2[24_000..48_000];
+        for (a, b) in voiced.iter().zip(voiced2.iter()) {
+            assert!((a - b).abs() < 1e-5, "{a} frente a {b}");
+        }
+
+        let silencio = vec![0.0f32; 1000];
+        assert_eq!(normalize_ref_rms(&silencio), silencio);
+        assert!(normalize_ref_rms(&[]).is_empty());
     }
 }
 
