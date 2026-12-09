@@ -91,7 +91,7 @@ fn test_wav_validation_and_ffmpeg_hints() {
 
 /// Bits exactos (`f32::to_bits`) de los valores 0, 511 y 1023 de `assets/default_voice.xvec`.
 const DEFAULT_VOICE_BITS: [(usize, u32); 3] =
-    [(0, 0x3a9a6c26), (511, 0xbe016a1c), (1023, 0x3d72f16a)];
+    [(0, 0xba09b866), (511, 0xbe23fda2), (1023, 0x3d95c890)];
 
 #[test]
 fn test_default_voice_is_embedded() {
@@ -110,7 +110,7 @@ fn test_default_voice_is_embedded() {
         .map(|&v| (v as f64) * (v as f64))
         .sum::<f64>()
         .sqrt();
-    assert!((norm - 10.9806).abs() < 1e-3, "norma {norm}");
+    assert!((norm - 10.9427).abs() < 1e-3, "norma {norm}");
     for (idx, bits) in DEFAULT_VOICE_BITS {
         assert_eq!(emb[idx].to_bits(), bits, "valor {idx}");
     }

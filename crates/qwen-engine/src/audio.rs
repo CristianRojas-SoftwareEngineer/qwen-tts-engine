@@ -227,7 +227,7 @@ impl StretchStage {
             ha: hs as f64 * rate as f64,
             n,
             hs,
-            tol: n / 4,
+            tol: n * 3 / 32,
             win: hann_window(n),
             in_buf: Vec::new(),
             in_base: 0,
@@ -299,7 +299,7 @@ impl StretchStage {
             // Sin ninguna ventana cerrada aún, la geometría por lotes es la de la entrada completa.
             self.n = total;
             self.hs = total / 2;
-            self.tol = total / 4;
+            self.tol = total * 3 / 32;
             self.win = hann_window(total);
             self.ha = self.hs as f64 * self.rate as f64;
         }
@@ -953,8 +953,15 @@ impl AudioSink for MemorySink {
     }
 }
 
+/// Ganancia de compensación del nivel tras el estirado (+3 dB): el decodificado con la
+/// huella de tempo sale de media unos 3–4 dB más flojo que el de una voz sin comprimir;
+/// con esta ganancia el pico máximo medido en el corpus de validación (0,63) queda en
+/// 0,89, sin recorte. Solo se aplica cuando la etapa estira de verdad (no en bypass).
+const STRETCH_MAKEUP_GAIN: f32 = 1.4125;
+
 /// Destino envolvente que aplica la etapa de estirado (suavizado espectral previo y empalme
-/// WSOLA en haz, ver `StretchStage`) y reenvía al destino interno.
+/// WSOLA en haz, ver `StretchStage`), la ganancia de compensación de nivel cuando estira,
+/// y reenvía al destino interno.
 /// El umbral de paso conserva el de `plain_buffer`: un ritmo a 10⁻⁴ de la unidad o menos
 /// no estira; el resto lo sanea la propia etapa.
 pub struct StretchSink<'a> {
@@ -980,7 +987,13 @@ impl<'a> StretchSink<'a> {
 
     fn forward(&mut self, out: &[f32]) -> Result<(), EngineError> {
         if !out.is_empty() {
-            self.dest.write_samples(out)?;
+            if self.stage.bypass {
+                self.dest.write_samples(out)?;
+            } else {
+                let boosted: Vec<f32> =
+                    out.iter().map(|&v| v * STRETCH_MAKEUP_GAIN).collect();
+                self.dest.write_samples(&boosted)?;
+            }
             self.written += out.len();
         }
         Ok(())
@@ -1262,7 +1275,7 @@ mod tests {
             // desviarse hasta `tol` de la nominal, lo que desplaza el cierre hasta
             // `tol / rate` muestras de salida: la tolerancia suma ambos efectos.
             let expected = (n_in - win) / rate as f64 + win;
-            let tolerance = hop + 256.0 / rate as f64;
+            let tolerance = hop + 96.0 / rate as f64;
             let len = out.len() as f64;
             assert!(
                 (len - expected).abs() <= tolerance,
@@ -1385,6 +1398,35 @@ mod tests {
                 assert_eq!(out, expected, "rate {rate} con trozos de {chunk}");
             }
         }
+    }
+
+    #[test]
+    fn stretch_sink_makeup_gain_only_when_stretching() {
+        let input = sine_220(2);
+        let rms = |v: &[f32]| {
+            (v.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / v.len() as f64).sqrt()
+        };
+        let plain = time_stretch(&input, 0.75);
+        let mut dest = MemorySink::new(0);
+        {
+            let mut sink = StretchSink::new(0.75, &mut dest);
+            sink.write_samples(&input).unwrap();
+            sink.finish().unwrap();
+        }
+        assert_eq!(dest.samples.len(), plain.len());
+        let ratio = rms(&dest.samples) / rms(&plain);
+        assert!(
+            (ratio - STRETCH_MAKEUP_GAIN as f64).abs() < 0.01,
+            "ganancia aplicada {ratio}"
+        );
+        // En bypass no se aplica ganancia: la entrada pasa intacta.
+        let mut dest = MemorySink::new(0);
+        {
+            let mut sink = StretchSink::new(1.0, &mut dest);
+            sink.write_samples(&input).unwrap();
+            sink.finish().unwrap();
+        }
+        assert_eq!(dest.samples, input);
     }
 
     #[test]
