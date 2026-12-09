@@ -11,10 +11,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ### Cambiado
 
-- **Un solo estirado en el productor común:** la etapa incremental (`StretchStage` envuelta en `StretchSink`, con suavizado espectral previo y empalme WSOLA en haz de 8 trayectorias con retardo de 16 ventanas y búsqueda de ±96 muestras) se construye en `generate_to_sink` para las cuatro combinaciones guion × entrega; `Buffer` y `Stream` dan el mismo PCM.
+- **Un solo estirado en el productor común, en dos pasadas:** `StretchSink` encadena dos etapas incrementales (`StretchStage`): la primera estira siempre a 0,75 con warp de pausas (×1,5 en silencios casi digitales) y la segunda ajusta al ritmo efectivo; cada una lleva suavizado espectral previo `[0,35, 0,30, 0,35]` y empalme WSOLA en haz de 8 trayectorias con retardo de 16 ventanas y búsqueda de ±96 muestras. Se construye en `generate_to_sink` para las cuatro combinaciones guion × entrega; `Buffer` y `Stream` dan el mismo PCM.
 - **Perfil `.qvoice` v7** (4116 bytes, con el campo `compensation_rate`): el lector solo acepta la versión 7; los perfiles anteriores se reclonan desde su WAV de referencia.
 - **Voz `default` nueva:** es la de la cadena de tempo anterior (misma grabación `Speech Sampler`); suena distinta a la de la 1.4.0.
-- **Cambia el audio de referencia:** cambian los cuatro hashes de la tabla (inglés, corta: 3,39 s, `457f35ad4e74ecca`; inglés, larga: 12,99 s, `afbc9d5140665d04`; español, corta: 3,29 s, `f7a04ebe352f4ca3`; español, larga: 14,91 s, `833eaa9c8d9ba533`).
+- **Cambia el audio de referencia:** cambian los cuatro hashes de la tabla (inglés, corta: 3,14 s, `a16ef8f45711caa5`; inglés, larga: 12,42 s, `c756fe1b85df9714`; español, corta: 3,18 s, `f860acf52a8e0381`; español, larga: 14,55 s, `ad3aa5dcb1f09bed`).
 
 ### Corregido
 

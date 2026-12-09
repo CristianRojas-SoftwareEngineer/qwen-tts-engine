@@ -163,19 +163,21 @@ enum BeamStep {
 /// sus 8 mejores candidatas por correlación normalizada del solapamiento (primera mitad),
 /// penalización por desvío de `0,05·|desvío|/tol` y bonificación de fase por periodo cuando
 /// la autocorrelación de la continuación natural es fiable (ratio ≥ 0,3). El haz se
-/// compromete con un retardo fijo de 8 ventanas (4096 muestras de salida, ≈171 ms): al
-/// llegar al paso 8 se emite la ventana más antigua de la mejor trayectoria, y al cerrar se
+/// compromete con un retardo fijo de 16 ventanas (8192 muestras de salida, ≈341 ms): al
+/// llegar al paso 16 se emite la ventana más antigua de la mejor trayectoria, y al cerrar se
 /// vacía por la mejor restante. Para decidir cada paso se exigen las candidatas completas,
-/// así que la anticipación de entrada suma la de la búsqueda (`1024 + 256 + 512·rate`
-/// muestras ya suavizadas) y 8 pasos de avance (`8·512·rate`).
+/// así que la anticipación de entrada suma la de la búsqueda (`1024 + 96 + 512·rate`
+/// muestras ya suavizadas) y 16 pasos de avance (`16·512·rate`).
 ///
 /// Cuando el ritmo no es la unidad, la alimentación pasa antes por un suavizado espectral
 /// temporal incremental: magnitudes STFT de frames de 1024 con salto 256 suavizadas
-/// `[0,25, 0,50, 0,25]` con los vecinos inmediatos y fase conservada (el primer y el último
+/// `[0,35, 0,30, 0,35]` con los vecinos inmediatos y fase conservada (el primer y el último
 /// frame quedan sin suavizar), frames anclados en múltiplos de 256 con relleno reflectivo
 /// de 512 muestras en ambos bordes y reconstrucción por solapamiento normalizada, con un
 /// frame de anticipación. Solo actúa con estirado: a ritmo 1,0 la etapa devuelve la entrada
-/// intacta, y con menos de 16 muestras también.
+/// intacta, y con menos de 16 muestras también. Con el warp de pausas activado (lo hace la
+/// primera pasada de `StretchSink`), en silencio casi digital el salto de análisis se
+/// multiplica por 1,5 y el silencio entregado queda en dos tercios sin tocar la voz.
 pub struct StretchStage {
     rate: f32,
     bypass: bool,
@@ -211,6 +213,8 @@ pub struct StretchStage {
     sm_acc_base: usize,
     sm_emitted: usize,
     emit_tail: Vec<f32>,
+    // Warp de pausas: solo la primera pasada de StretchSink lo activa (ver allí).
+    pause_warp: bool,
 }
 
 impl StretchStage {
@@ -260,6 +264,7 @@ impl StretchStage {
             sm_acc_base: 0,
             sm_emitted: 0,
             emit_tail: Vec::new(),
+            pause_warp: false,
         }
     }
 
@@ -517,7 +522,7 @@ impl StretchStage {
                     .map(|i| {
                         let mn =
                             (next_re[i] * next_re[i] + next_im[i] * next_im[i]).sqrt();
-                        0.25 * self.sm_prev_mag[i] + 0.5 * mag_k[i] + 0.25 * mn
+                        0.35 * self.sm_prev_mag[i] + 0.30 * mag_k[i] + 0.35 * mn
                     })
                     .collect()
             } else {
@@ -635,7 +640,32 @@ impl StretchStage {
     /// candidatas de cada trayectoria.
     fn beam_expand_step(&mut self, end: bool) -> BeamStep {
         let total = self.total_in();
-        let nominal_next = self.nominal + self.ha;
+        // Warp de pausas: en silencio casi digital el salto de análisis se multiplica
+        // por 1,5 y el silencio entregado queda en dos tercios sin tocar la voz. Solo
+        // en la pasada que estira (rate<1) y con el warp activado por el consumidor.
+        let probe = (self.nominal + self.ha) as i64;
+        let (lo_p, hi_p) = (probe - 512, probe + 512);
+        let ha_local = if self.pause_warp
+            && self.rate < 1.0
+            && lo_p >= self.in_base as i64
+            && hi_p <= total as i64
+        {
+            let (l, h) = ((lo_p as usize) - self.in_base, (hi_p as usize) - self.in_base);
+            let rms = (self.in_buf[l..h]
+                .iter()
+                .map(|&v| (v as f64) * (v as f64))
+                .sum::<f64>()
+                / 1024.0)
+                .sqrt();
+            if rms < 0.003 {
+                self.ha * 1.5
+            } else {
+                self.ha
+            }
+        } else {
+            self.ha
+        };
+        let nominal_next = self.nominal + ha_local;
         let center = (nominal_next + 0.5) as isize;
         if !end {
             if center + self.tol as isize + self.n as isize > total as isize {
@@ -797,7 +827,10 @@ impl StretchStage {
                 self.drain_output();
             }
             self.beam.clear();
-            self.nominal = best_steps as f64 * self.ha;
+            if !self.pause_warp {
+                self.nominal = best_steps as f64 * self.ha;
+            }
+            // Con warp activo el nominal ya es el global (no hay nominal=pasos*ha).
         }
         loop {
             let nominal_next = self.nominal + self.ha;
@@ -1027,6 +1060,7 @@ const STRETCH_MAKEUP_GAIN: f32 = 1.4125;
 /// no estira; el resto lo sanea la propia etapa.
 pub struct StretchSink<'a> {
     stage: StretchStage,
+    stage2: StretchStage,
     dest: &'a mut (dyn AudioSink + Send),
     written: usize,
 }
@@ -1034,8 +1068,16 @@ pub struct StretchSink<'a> {
 impl<'a> StretchSink<'a> {
     pub fn new(rate: f32, dest: &'a mut (dyn AudioSink + Send)) -> Self {
         let effective = if (rate - 1.0).abs() <= 1e-4 { 1.0 } else { rate };
+        // Doble pasada: la primera estira siempre a 0,75 (el solape promedia el ruido del
+        // vocoder) con el warp de pausas activo; la segunda ajusta al ritmo efectivo. El
+        // producto de ambas tasas es el ritmo efectivo, así que la duración no cambia.
+        let first = if effective == 1.0 { 1.0 } else { 0.75 };
+        let second = if effective == 1.0 { 1.0 } else { effective / 0.75 };
+        let mut stage = StretchStage::new(first);
+        stage.pause_warp = effective != 1.0;
         Self {
-            stage: StretchStage::new(effective),
+            stage,
+            stage2: StretchStage::new(second),
             dest,
             written: 0,
         }
@@ -1048,7 +1090,7 @@ impl<'a> StretchSink<'a> {
 
     fn forward(&mut self, out: &[f32]) -> Result<(), EngineError> {
         if !out.is_empty() {
-            if self.stage.bypass {
+            if self.stage.bypass && self.stage2.bypass {
                 self.dest.write_samples(out)?;
             } else {
                 let boosted: Vec<f32> =
@@ -1063,12 +1105,15 @@ impl<'a> StretchSink<'a> {
 
 impl AudioSink for StretchSink<'_> {
     fn write_samples(&mut self, samples: &[f32]) -> Result<(), EngineError> {
-        let out = self.stage.push(samples);
+        let mid = self.stage.push(samples);
+        let out = self.stage2.push(&mid);
         self.forward(&out)
     }
 
     fn finish(&mut self) -> Result<(), EngineError> {
-        let out = self.stage.finish();
+        let mid = self.stage.finish();
+        let mut out = self.stage2.push(&mid);
+        out.extend(self.stage2.finish());
         self.forward(&out)?;
         self.dest.finish()
     }
@@ -1505,6 +1550,39 @@ mod tests {
                 out.extend(stage.finish());
                 assert_eq!(out, expected, "rate {rate} con trozos de {chunk}");
             }
+        }
+    }
+
+    #[test]
+    fn stretch_stage_pause_warp_matches_batch_for_any_chunking() {
+        // Ráfagas con silencios largos: con el warp de pausas activo, trocear la entrada
+        // no cambia la salida, y el warp acorta el silencio entregado respecto al uniforme.
+        let sr = SAMPLE_RATE;
+        let mut input = Vec::new();
+        for burst in 0..4 {
+            for i in 0..12000 {
+                let t = (burst * 24000 + i) as f32 / sr as f32;
+                input.push(0.5f32 * (2.0 * std::f32::consts::PI * 180.0 * t).sin());
+            }
+            input.extend(vec![0.0f32; 12000]);
+        }
+        let mut stage = StretchStage::new(0.75);
+        stage.pause_warp = true;
+        let mut expected = stage.push(&input);
+        expected.extend(stage.finish());
+        assert!(
+            expected.len() < time_stretch(&input, 0.75).len(),
+            "el warp debe acortar los silencios"
+        );
+        for chunk in [1usize, 997, 1920, 100_000] {
+            let mut stage = StretchStage::new(0.75);
+            stage.pause_warp = true;
+            let mut out = Vec::new();
+            for part in input.chunks(chunk) {
+                out.extend(stage.push(part));
+            }
+            out.extend(stage.finish());
+            assert_eq!(out, expected, "warp con trozos de {chunk}");
         }
     }
 

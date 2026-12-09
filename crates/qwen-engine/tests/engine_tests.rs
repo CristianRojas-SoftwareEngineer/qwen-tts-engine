@@ -3,8 +3,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+mod common;
+
 use std::path::PathBuf;
-use std::sync::Mutex;
+
+use common::MODEL_LOCK;
 
 use qwen_core::config::{
     lookup_language, DEFAULT_SEED, DEFAULT_TEMPERATURE, NUM_CODEBOOKS,
@@ -17,11 +20,6 @@ use qwen_engine::{
 };
 use qwen_core::Script;
 use qwen_kernels::ComputeRuntime;
-
-/// Las pruebas con el modelo comparten el número de hilos de BLAS, que es global al proceso: si
-/// dos síntesis corren a la vez, el orden de las sumas cambia y los bits dejan de coincidir. Se
-/// ejecutan una a una.
-static MODEL_LOCK: Mutex<()> = Mutex::new(());
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -198,10 +196,17 @@ fn test_eos_hold_frames() {
         let expected = ((generated - 1024) as f64 / voice.compensation_rate as f64 + 1024.0) as usize;
         // Tolerancia del estirador: un salto de síntesis (512) por cerrar el bucle en saltos
         // enteros, más el desvío máximo del último inicio (96 muestras de entrada / ritmo).
+        // El warp de pausas (×1,5 solo en silencios) solo puede acortar: la cota inferior
+        // es el caso extremo de todo el audio en silencio (2/3 de lo estirado sin warp).
         let tolerance = 512.0 + 96.0 / voice.compensation_rate as f64;
+        let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0)
+            + 1024.0
+            - tolerance;
+        let len = samples.len() as f64;
         assert!(
-            (samples.len() as f64 - expected as f64).abs() <= tolerance,
-            "muestras generadas de «{text}»: {generated} sin la cadena; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
+            len <= expected as f64 + tolerance && len >= lower,
+            "muestras generadas de «{text}»: {generated} sin la cadena; estiradas se esperaban {expected} (con warp, entre {lower:.0} y {}) y hay {}",
+            expected as f64 + tolerance,
             samples.len()
         );
         if text == "Hola mundo" {
@@ -300,9 +305,16 @@ fn test_leading_silence_discard() {
     assert_eq!(plain_frames, t.frames, "frames sin estirar");
     let tolerance = 512.0 + 96.0 / voice.compensation_rate as f64;
     let expected = stretched_len(generated);
+    // El warp de pausas (×1,5 solo en silencios) solo puede acortar lo estirado sin warp;
+    // la cota inferior es el extremo de todo en silencio (2/3), como en `test_eos_hold_frames`.
+    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0)
+        + 1024.0
+        - tolerance;
+    let len = samples.len() as f64;
     assert!(
-        (samples.len() as f64 - expected as f64).abs() <= tolerance,
-        "generadas {generated} muestras sin la cadena; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
+        len <= expected as f64 + tolerance && len >= lower,
+        "generadas {generated} muestras sin la cadena; estiradas se esperaban {expected} (con warp, entre {lower:.0} y {}) y hay {}",
+        expected as f64 + tolerance,
         samples.len()
     );
 
@@ -331,9 +343,14 @@ fn test_leading_silence_discard() {
         generated_unstretched(&runtime, &model, &voice, &make_req(3), &abort, &script);
     assert_eq!(plain_frames, 3, "frames sin estirar de la cadena");
     let expected = stretched_len(generated);
+    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0)
+        + 1024.0
+        - tolerance;
+    let len = samples.len() as f64;
     assert!(
-        (samples.len() as f64 - expected as f64).abs() <= tolerance,
-        "las 3 frames de cadena entregadas: {generated} muestras generadas; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
+        len <= expected as f64 + tolerance && len >= lower,
+        "las 3 frames de cadena entregadas: {generated} muestras generadas; estiradas se esperaban {expected} (con warp, entre {lower:.0} y {}) y hay {}",
+        expected as f64 + tolerance,
         samples.len()
     );
 }
@@ -382,17 +399,17 @@ fn test_reference_audio_hashes() {
     };
 
     let cases = [
-        ("English", "Hello world, this is a quick baseline test.", "457f35ad4e74ecca"),
+        ("English", "Hello world, this is a quick baseline test.", "a16ef8f45711caa5"),
         (
             "English",
             "In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation.",
-            "afbc9d5140665d04",
+            "c756fe1b85df9714",
         ),
-        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "f7a04ebe352f4ca3"),
+        ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "f860acf52a8e0381"),
         (
             "Spanish",
             "En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua.",
-            "833eaa9c8d9ba533",
+            "ad3aa5dcb1f09bed",
         ),
     ];
     let mut mismatches = Vec::new();
