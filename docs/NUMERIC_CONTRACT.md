@@ -102,7 +102,7 @@ Toda multiplicación cuantizada (`int8` y `q4_0`, tanto `matvec` como cada colum
 
 Tras cualquier cambio que no deba tocar el audio, el PCM tiene que coincidir con esta tabla; lo comprueba `test_reference_audio_hashes` (`crates/qwen-engine/tests/engine_tests.rs`) con `QWEN_TTS_CHECK_REFERENCE_AUDIO=1 cargo test --workspace --release` en este equipo. Otra CPU x86-64 da otros hashes (las máquinas Windows y Linux de la CI los dan distintos en las cuatro frases), así que sin la variable la prueba se omite. Se mide en Windows x86_64 (Ryzen 7 5825U, ruta `avx2`, OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`)) con `-j 4 --seed 4` y la temperatura por defecto (0,45). El hash es el de `scripts/ci-common.sh` (`pcm_hash`): los 16 primeros dígitos hexadecimales del SHA-256 del PCM, sin la cabecera WAV de 44 bytes. Es el mismo en los cuatro modos (CLI, CLI `--stdout`, `/v1/tts` y `/v1/tts/stream`) y en todas las corridas. El idioma se indica con `-l` (`Spanish` o `English`).
 
-- **Voz**: `default`, la voz incorporada en el binario (x-vector de 4096 bytes, SHA-256 `55946d2c9316fd720df09a3d3747ebaf60ee2b484234655101cf9c15804ab2a0`), sin `--load-voice`, con el modelo Base (`-d models/qwen3-tts-0.6b-base`).
+- **Voz**: `default`, la voz incorporada en el binario (x-vector de 4096 bytes, SHA-256 `ca4f75a7b6586a6cab607882d8aeb0f1971b2e1eb091fe48e8a37f6fd0cdcafb`), sin `--load-voice`, con el modelo Base (`-d models/qwen3-tts-0.6b-base`).
 - **Textos** (los de inglés son `TEXT_short` y `TEXT_long` de `scripts/ci-common.sh`):
   - inglés, corta: `Hello world, this is a quick baseline test.`
   - inglés, larga: `In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation.`
@@ -111,9 +111,9 @@ Tras cualquier cambio que no deba tocar el audio, el PCM tiene que coincidir con
 
 | Voz | `-l` | Frase | Duración (s) | Hash del PCM |
 |---|---|---|---|---|
-| `default` | English | corta | 3,39 | `ec8a2e55acb801ac` |
-| `default` | English | larga | 12,99 | `bfb6e1375ab54ae2` |
-| `default` | Spanish | corta | 3,29 | `4d391abb79a02df2` |
-| `default` | Spanish | larga | 14,91 | `e4ec458e6309767f` |
+| `default` | English | corta | 3,18 | `4b8aea0cb285f0e0` |
+| `default` | English | larga | 12,67 | `4d61f66234ea570d` |
+| `default` | Spanish | corta | 3,18 | `164b12b330bb73cf` |
+| `default` | Spanish | larga | 15,55 | `fbd10d815ec6330c` |
 
 Cambian esta tabla, y exigen regenerarla: el tamaño de bloque del prefill, cualquier cambio de redondeo en el Talker o el Code Predictor, el calendario de chunks, las rampas de borde, el suavizado espectral previo y el criterio de empalme del estirador (`StretchStage`), los frames que el Talker retiene tras el primer EOS, el descarte de la cadena de silencio inicial, el punto final que `plan_script` añade al texto y la voz incorporada `default` (su x-vector embebido o su compensación; véase [ADR-011](adr/011-synthesis-tempo.md)). En ARM64 el audio se compara con la ruta escalar de la misma máquina (`QWEN_KERNELS=scalar`), no con esta tabla (§2.4).
