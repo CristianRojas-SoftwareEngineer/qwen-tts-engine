@@ -2,6 +2,26 @@
 
 Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan a quien lo usa. Las versiones siguen el versionado semántico sobre el contrato de uso ([`docs/INTERFACE_CONTRACT.md`](docs/INTERFACE_CONTRACT.md), sección «Versionado»): un cambio del audio para la misma petición sube la versión menor.
 
+## [1.5.0] — 2026-12-09
+
+### Añadido
+
+- **Tempo de síntesis:** toda voz clonada nace de una referencia acelerada a 1,5× (compresión mel con media generalizada p=0,95, sin preprocesar la señal) y guarda una compensación fija de **0,75** que se aplica al sintetizar. La voz incorporada `default` se regeneró con la misma cadena desde la grabación `Speech Sampler`. El cómputo por segundo entregado baja: locución larga de aceptación de 0,695 s a 0,517 s (−25,6 %) y textos cortos −22,4 % ([ADR-011](docs/adr/011-synthesis-tempo.md)).
+- **Estirado con ritmo distinto de 1 en *streaming*:** desaparecen las tres prohibiciones (síntesis, CLI `--stdout` y campo `rate` en `/v1/tts/stream`, que ahora se honra dentro de `[0,25, 4,0]`).
+
+### Cambiado
+
+- **Un solo estirado en el productor común:** la etapa incremental (`StretchStage` envuelta en `StretchSink`, con suavizado espectral previo y empalme WSOLA en haz de 8 trayectorias con retardo de 16 ventanas y búsqueda de ±96 muestras) se construye en `generate_to_sink` para las cuatro combinaciones guion × entrega; `Buffer` y `Stream` dan el mismo PCM.
+- **Perfil `.qvoice` v7** (4116 bytes, con el campo `compensation_rate`): el lector solo acepta la versión 7; los perfiles anteriores se reclonan desde su WAV de referencia.
+- **Voz `default` nueva:** es la de la cadena de tempo anterior (misma grabación `Speech Sampler`); suena distinta a la de la 1.4.0.
+- **Cambia el audio de referencia:** cambian los cuatro hashes de la tabla (inglés, corta: 3,39 s, `457f35ad4e74ecca`; inglés, larga: 12,99 s, `afbc9d5140665d04`; español, corta: 3,29 s, `f7a04ebe352f4ca3`; español, larga: 14,91 s, `833eaa9c8d9ba533`).
+
+### Corregido
+
+- **Voz crujiente grave (*vocal fry*) del estirador:** al acotar la búsqueda del haz a ±96 muestras (antes ±256) desaparece el crujido de inicio medido (14 % → 0 % de frames en la celda del defecto), con limpieza igual o mejor.
+- **Sílaba final débil en tempo rápido:** al cerrar, si el último tramo sonoro decae por debajo del 60 % del anterior, se compensa con una rampa suave acotada por pico; los finales sostenidos no se tocan.
+- **Nivel entregado:** con la huella de tempo, `StretchSink` aplica +3 dB solo cuando estira (el pico máximo del corpus de validación, 0,62, queda en 0,89, sin recorte), en lugar de normalizar la ganancia de la referencia al clonar.
+
 ## [1.4.0] — 2026-11-27
 
 ### Cambiado
@@ -66,6 +86,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.2.0...v1.2.1
