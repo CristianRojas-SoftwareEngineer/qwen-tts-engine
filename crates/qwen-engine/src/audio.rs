@@ -88,6 +88,30 @@ fn fft_radix2_dir(re: &mut [f32], im: &mut [f32], inverse: bool) {
     }
 }
 
+/// Producto escalar con cuatro acumuladores independientes: la suma estrictamente
+/// secuencial no admite paralelismo del sumidero, y esta sí (el orden de la suma es fijo,
+/// así que el resultado es determinista).
+fn dot4(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len());
+    let mut s0 = 0.0f32;
+    let mut s1 = 0.0f32;
+    let mut s2 = 0.0f32;
+    let mut s3 = 0.0f32;
+    let mut ca = a.chunks_exact(4);
+    let mut cb = b.chunks_exact(4);
+    for (x, y) in ca.by_ref().zip(cb.by_ref()) {
+        s0 += x[0] * y[0];
+        s1 += x[1] * y[1];
+        s2 += x[2] * y[2];
+        s3 += x[3] * y[3];
+    }
+    let mut s = (s0 + s1) + (s2 + s3);
+    for (&x, &y) in ca.remainder().iter().zip(cb.remainder().iter()) {
+        s += x * y;
+    }
+    s
+}
+
 /// Índice reflejado sin repetir el extremo, como el acolchado reflectivo: el periodo es
 /// `2·(len−1)` y la segunda mitad del periodo espeja la primera.
 fn reflect_index(idx: isize, len: usize) -> usize {
@@ -103,11 +127,40 @@ fn reflect_index(idx: isize, len: usize) -> usize {
     }
 }
 
+/// Anchura del haz de trayectorias y retardo de compromiso, en ventanas.
+const BEAM_WIDTH: usize = 8;
+const BEAM_DELAY: usize = 8;
+
+/// Una trayectoria viva de la búsqueda en haz: puntuación acumulada, número de transiciones
+/// y posiciones de ventana aún no comprometidas (nunca el historial completo emitido).
+struct BeamPath {
+    score: f64,
+    steps: usize,
+    pending: VecDeque<usize>,
+}
+
+impl BeamPath {
+    fn mean(&self) -> f64 {
+        self.score / (self.steps.max(1) as f64)
+    }
+
+    fn last_start(&self, committed_xs: usize) -> usize {
+        self.pending.back().copied().unwrap_or(committed_xs)
+    }
+}
+
+enum BeamStep {
+    Expanded,
+    NotReady,
+    NoMore,
+}
+
 /// Etapa incremental de estiramiento temporal WSOLA: produce el mismo resultado que
 /// procesar el audio completo, pero aceptando muestras por trozos y emitiendo cada salto
-/// de salida cuando su solapamiento está cerrado. Para decidir la siguiente ventana se
-/// exigen las candidatas completas de la búsqueda, así que la anticipación de entrada es
-/// de hasta `1024 + 256 + 512·rate` muestras.
+/// de salida cuando su solapamiento está cerrado. La siguiente ventana se decide con una
+/// búsqueda en haz de 8 trayectorias que se compromete con un retardo fijo de 8 ventanas:
+/// para decidirla se exigen las candidatas completas de la búsqueda, así que la anticipación
+/// de entrada es la de la búsqueda (`1024 + 256 + 512·rate`) más 8 pasos de avance.
 ///
 /// Cuando el ritmo no es la unidad, la alimentación pasa antes por un suavizado espectral
 /// temporal incremental (magnitudes STFT de frames de 1024 con salto 256 suavizadas con
@@ -133,6 +186,7 @@ pub struct StretchStage {
     done: bool,
     finished: bool,
     emitted: usize,
+    beam: Vec<BeamPath>,
     // Estado del suavizado espectral previo (inactivo en bypass).
     sm_win: Vec<f32>,
     sm_raw: Vec<f32>,
@@ -177,6 +231,11 @@ impl StretchStage {
             done: false,
             finished: false,
             emitted: 0,
+            beam: vec![BeamPath {
+                score: 0.0,
+                steps: 0,
+                pending: VecDeque::new(),
+            }],
             sm_win: hann_window(1024),
             sm_raw: Vec::new(),
             sm_raw_base: 0,
@@ -458,74 +517,272 @@ impl StretchStage {
         out
     }
 
+    /// Coloca la ventana que empieza en `start` en la posición de salida `oy`.
+    fn add_at(&mut self, start: usize, oy: usize) {
+        self.ensure_out(oy + self.n);
+        for i in 0..self.n {
+            let idx = (oy + i) - self.out_base;
+            let acc = self.input_at(start + i) * self.win[i];
+            self.out_buf[idx] += acc;
+            self.wsum_buf[idx] += self.win[i];
+        }
+    }
+
+    /// Periodo estimado por autocorrelación de la continuación natural en `tstart`
+    /// (segmento de `n` muestras sin su media): `Some(periodo)` solo si el pico de los
+    /// retardos 60..=320 es fiable (ratio ≥ 0,3 sobre el pico cero).
+    fn pitch_period(&self, tstart: usize) -> Option<usize> {
+        let n = self.n;
+        if n <= 60 {
+            return None;
+        }
+        let mean: f32 = (0..n).map(|i| self.input_at(tstart + i)).sum::<f32>() / (n as f32);
+        let seg: Vec<f32> = (0..n)
+            .map(|i| self.input_at(tstart + i) - mean)
+            .collect();
+        let ac0: f32 = dot4(&seg, &seg);
+        if ac0 <= 0.0 {
+            return None;
+        }
+        let hi = 320.min(n - 1);
+        let mut best_lag = 60usize;
+        let mut best_val = -f32::MAX;
+        for lag in 60..=hi {
+            let ac: f32 = dot4(&seg[..n - lag], &seg[lag..]);
+            if ac > best_val {
+                best_val = ac;
+                best_lag = lag;
+            }
+        }
+        if best_val / ac0 >= 0.3 {
+            Some(best_lag)
+        } else {
+            None
+        }
+    }
+
+    /// Expande todas las trayectorias vivas un paso nominal: cada una suma sus 8 mejores
+    /// candidatas por correlación normalizada del solapamiento (primera mitad) menos la
+    /// penalización por desvío (0,05·|desvío|/tol), más la bonificación de fase por periodo
+    /// cuando es fiable; se conservan las 8 mejores por puntuación media sin repetir último
+    /// inicio. En *streaming* no se decide hasta tener la continuación natural y todas las
+    /// candidatas de cada trayectoria.
+    fn beam_expand_step(&mut self, end: bool) -> BeamStep {
+        let total = self.total_in();
+        let nominal_next = self.nominal + self.ha;
+        let center = (nominal_next + 0.5) as isize;
+        if !end {
+            if center + self.tol as isize + self.n as isize > total as isize {
+                return BeamStep::NotReady;
+            }
+            for path in &self.beam {
+                if path.last_start(self.xs) + self.hs + self.n > total {
+                    return BeamStep::NotReady;
+                }
+            }
+        }
+        let committed_xs = self.xs;
+        let base = self.in_base;
+        let buf = &self.in_buf;
+        // Energía de cada candidata por suma prefija sobre el rango de candidatas (común a
+        // todas las trayectorias en este paso): el mismo cálculo que repetir la suma por
+        // candidata, sin repetir el trabajo.
+        let pref: Vec<f64> = if total >= self.n {
+            let lo0 = (center - self.tol as isize).max(0) as usize;
+            let hi0 = (center + self.tol as isize).min((total - self.n) as isize) as usize;
+            if hi0 >= lo0 {
+                let mut p = vec![0.0f64; hi0 - lo0 + self.hs + 1];
+                for i in 0..(hi0 - lo0 + self.hs) {
+                    let x = buf[lo0 - base + i] as f64;
+                    p[i + 1] = p[i] + x * x;
+                }
+                p
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+        let pref_lo = (center - self.tol as isize).max(0) as usize;
+        let old_paths = std::mem::take(&mut self.beam);
+        let mut new_paths: Vec<BeamPath> = Vec::new();
+        let mut any_expand = false;
+        for path in old_paths {
+            let tstart = path.last_start(committed_xs) + self.hs;
+            if tstart + self.n > total || total < self.n {
+                new_paths.push(path);
+                continue;
+            }
+            let lo = (center - self.tol as isize).max(0) as usize;
+            let hi = (center + self.tol as isize).min((total - self.n) as isize) as usize;
+            if hi < lo {
+                new_paths.push(path);
+                continue;
+            }
+            any_expand = true;
+            let period = self.pitch_period(tstart);
+            let nat = &buf[tstart - base..tstart - base + self.hs];
+            let enn: f32 = dot4(nat, nat);
+            let pen_scale = 0.05f32 / (self.tol.max(1) as f32);
+            let mut scored: Vec<(f32, usize)> = Vec::with_capacity(hi - lo + 1);
+            for s in lo..=hi {
+                let cand = &buf[s - base..s - base + self.hs];
+                let num: f32 = dot4(cand, nat);
+                let enc = (pref[s - pref_lo + self.hs] - pref[s - pref_lo]) as f32;
+                let corr = num / ((enc * enn).sqrt() + 1e-12);
+                let mut trans = corr - pen_scale * ((s as isize - center).abs() as f32);
+                if let Some(p) = period {
+                    let d = ((s as isize - tstart as isize).abs() as usize) % p;
+                    let dist = d.min(p - d) as f32;
+                    trans += 0.05 * (1.0 - dist / (p as f32));
+                }
+                scored.push((trans, s));
+            }
+            scored.sort_by(|a, b| {
+                b.0.partial_cmp(&a.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            for &(trans, s) in scored.iter().take(BEAM_WIDTH) {
+                let mut np = BeamPath {
+                    score: path.score + trans as f64,
+                    steps: path.steps + 1,
+                    pending: path.pending.clone(),
+                };
+                np.pending.push_back(s);
+                new_paths.push(np);
+            }
+        }
+        if !any_expand {
+            self.beam = new_paths;
+            return BeamStep::NoMore;
+        }
+        new_paths.sort_by(|a, b| {
+            b.mean()
+                .partial_cmp(&a.mean())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut deduped: Vec<BeamPath> = Vec::new();
+        for path in new_paths {
+            let last = path.last_start(committed_xs);
+            if deduped.iter().any(|p| p.last_start(committed_xs) == last) {
+                continue;
+            }
+            deduped.push(path);
+            if deduped.len() >= BEAM_WIDTH {
+                break;
+            }
+        }
+        self.beam = deduped;
+        self.nominal = nominal_next;
+        BeamStep::Expanded
+    }
+
+    /// Índice de la trayectoria con mejor puntuación media (la primera en caso de empate).
+    fn beam_best_idx(&self) -> usize {
+        let mut best = 0usize;
+        for (i, path) in self.beam.iter().enumerate() {
+            if path.mean() > self.beam[best].mean() {
+                best = i;
+            }
+        }
+        best
+    }
+
+    /// Compromete la ventana más antigua de la mejor trayectoria y descarta las que no
+    /// comparten ese inicio; el salto de salida queda cerrado al colocar la ventana.
+    fn beam_commit_oldest(&mut self, out: &mut Vec<f32>) {
+        let best = self.beam_best_idx();
+        let Some(start0) = self.beam[best].pending.front().copied() else {
+            return;
+        };
+        let next_oy = self.oy + self.hs;
+        self.add_at(start0, next_oy);
+        self.xs = start0;
+        self.oy = next_oy;
+        self.added = true;
+        self.beam.retain(|p| p.pending.front().copied() == Some(start0));
+        for path in &mut self.beam {
+            path.pending.pop_front();
+        }
+        self.emit_until(self.oy + self.hs, out);
+        self.drain_output();
+        self.drain_input();
+    }
+
+    /// Cierre al acabar la entrada: compromete en orden las pendientes de la mejor
+    /// trayectoria restante y después las ventanas finales centradas que aún quepan.
+    fn beam_drain_final(&mut self, out: &mut Vec<f32>) {
+        if !self.beam.is_empty() {
+            let best = self.beam_best_idx();
+            let pending: Vec<usize> = self.beam[best].pending.drain(..).collect();
+            for start in pending {
+                let next_oy = self.oy + self.hs;
+                self.add_at(start, next_oy);
+                self.xs = start;
+                self.oy = next_oy;
+                self.added = true;
+                self.emit_until(self.oy + self.hs, out);
+                self.drain_output();
+            }
+            self.beam.clear();
+        }
+        loop {
+            let nominal_next = self.nominal + self.ha;
+            let center = (nominal_next + 0.5) as isize;
+            if center < 0 || (center as usize) + self.n > self.total_in() {
+                break;
+            }
+            let next_oy = self.oy + self.hs;
+            self.add_at(center as usize, next_oy);
+            self.xs = center as usize;
+            self.oy = next_oy;
+            self.nominal = nominal_next;
+            self.added = true;
+            self.emit_until(self.oy + self.hs, out);
+            self.drain_output();
+        }
+    }
+
     fn process(&mut self, end: bool, out: &mut Vec<f32>) {
         loop {
-            if self.done || self.xs + self.n > self.total_in() {
+            if self.done {
                 break;
             }
             if !self.added {
-                self.ensure_out(self.oy + self.n);
-                for i in 0..self.n {
-                    let idx = (self.oy + i) - self.out_base;
-                    let acc = self.input_at(self.xs + i) * self.win[i];
-                    self.out_buf[idx] += acc;
-                    self.wsum_buf[idx] += self.win[i];
+                if self.xs + self.n > self.total_in() {
+                    break;
                 }
+                self.add_at(self.xs, self.oy);
                 self.added = true;
                 // Este salto ya tiene todas sus contribuciones: la ventana siguiente
                 // empieza justo donde termina.
                 self.emit_until(self.oy + self.hs, out);
                 self.drain_output();
             }
-            let tstart = self.xs + self.hs;
-            let nominal_next = self.nominal + self.ha;
-            let center = (nominal_next + 0.5) as isize;
-            if !end {
-                // Sin fin de entrada no se decide: falta la ventana de correlación o
-                // alguna candidata completa de la búsqueda.
-                if tstart + self.n > self.total_in() {
-                    break;
+            match self.beam_expand_step(end) {
+                BeamStep::Expanded => {
+                    if self.beam_best_idx_pending() >= BEAM_DELAY {
+                        self.beam_commit_oldest(out);
+                    }
                 }
-                if center + self.tol as isize + self.n as isize > self.total_in() as isize {
+                BeamStep::NotReady => break,
+                BeamStep::NoMore => {
+                    if !end {
+                        break;
+                    }
+                    self.beam_drain_final(out);
+                    self.done = true;
                     break;
                 }
             }
-            let next: isize = if tstart + self.n > self.total_in() {
-                center
-            } else {
-                let mut best_d = 0isize;
-                let mut best = -1e300f64;
-                for d in -(self.tol as isize)..=(self.tol as isize) {
-                    let s = center + d;
-                    if s < 0 || (s as usize) + self.n > self.total_in() {
-                        continue;
-                    }
-                    let su = s as usize;
-                    let mut num = 0.0f64;
-                    let mut en = 0.0f64;
-                    for i in 0..self.n {
-                        let a = self.input_at(su + i) as f64;
-                        num += a * (self.input_at(tstart + i) as f64);
-                        en += a * a;
-                    }
-                    let score = num / (en.sqrt() + 1e-9);
-                    if score > best {
-                        best = score;
-                        best_d = d;
-                    }
-                }
-                center + best_d
-            };
-            self.nominal = nominal_next;
-            let next = next.max(0) as usize;
-            if next + self.n > self.total_in() {
-                self.done = true;
-                break;
-            }
-            self.xs = next;
-            self.oy += self.hs;
-            self.added = false;
-            self.drain_input();
+        }
+    }
+
+    fn beam_best_idx_pending(&self) -> usize {
+        if self.beam.is_empty() {
+            0
+        } else {
+            self.beam[self.beam_best_idx()].pending.len()
         }
     }
 }
@@ -987,13 +1244,16 @@ mod tests {
         for rate in [0.25f32, 0.5, 0.8, 1.25, 2.0, 4.0] {
             let out = time_stretch(&input, rate);
             // Cada salto avanza `hop * rate` muestras de entrada y escribe `hop` de salida, y la
-            // última ventana completa añade `win`: la salida dura (n_in - win) / rate + win, con
-            // el error de un salto porque el bucle termina en saltos enteros.
+            // última ventana completa añade `win`: la salida dura (n_in - win) / rate + win. El
+            // bucle termina en saltos enteros y el último inicio elegido por el haz puede
+            // desviarse hasta `tol` de la nominal, lo que desplaza el cierre hasta
+            // `tol / rate` muestras de salida: la tolerancia suma ambos efectos.
             let expected = (n_in - win) / rate as f64 + win;
+            let tolerance = hop + 256.0 / rate as f64;
             let len = out.len() as f64;
             assert!(
-                (len - expected).abs() <= hop,
-                "rate {rate}: {len} muestras, se esperaban {expected:.0} ± {hop}"
+                (len - expected).abs() <= tolerance,
+                "rate {rate}: {len} muestras, se esperaban {expected:.0} ± {tolerance:.0}"
             );
             // El tono se conserva: cambiar la velocidad remuestreando movería la frecuencia en el
             // factor `rate` (20 % o más en estos casos); un 1 % separa los dos comportamientos.
@@ -1028,8 +1288,10 @@ mod tests {
     fn stretch_stage_lookahead_at_design_rate() {
         // Con el suavizado previo, la anticipación suma su retardo: las primeras 1024 muestras
         // suavizadas exigen el frame 6 del suavizado (su vecino derecho cierra la muestra
-        // 1023), es decir 2048 muestras de entrada; y el segundo salto del WSOLA exige 1664
-        // muestras suavizadas, que cierran con el frame 9 (2816 de entrada).
+        // 1023), es decir 2048 muestras de entrada. El segundo salto además espera el
+        // compromiso del haz: la ventana 1 se emite en el paso 8, que exige 4352 muestras
+        // suavizadas (centro 3072 + 256 + 1024), cerradas con el frame 19 del suavizado
+        // (5376 de entrada).
         let input = sine_220(1);
         let mut stage = StretchStage::new(0.75);
         assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
@@ -1043,14 +1305,37 @@ mod tests {
             "la primera ventana cierra el primer salto"
         );
         assert!(
-            stage.push(&input[2048..2815]).is_empty(),
-            "la búsqueda siguiente aún no tiene todas las candidatas suavizadas"
+            stage.push(&input[2048..5375]).is_empty(),
+            "el haz aún no ha llegado al paso 8 que compromete la segunda ventana"
         );
         assert_eq!(
-            stage.push(&input[2815..2816]).len(),
+            stage.push(&input[5375..5376]).len(),
             512,
-            "con 2816 muestras de entrada se decide y cierra el segundo salto"
+            "con 5376 muestras de entrada el haz compromete y cierra el segundo salto"
         );
+    }
+
+    #[test]
+    fn stretch_stage_beam_edges_match_batch() {
+        // Bordes de la geometría: por debajo de una ventana rige la geometría por lotes
+        // redimensionada, y en torno a ella el haz con retardo y la cola final deben dar
+        // por trozos exactamente lo mismo que por lotes.
+        let full = sine_220(1);
+        for len in [16usize, 17, 100, 511, 512, 513, 1023, 1024, 1025, 1536, 2048, 5000] {
+            let input = &full[..len];
+            for rate in [0.75f32, 2.0] {
+                let expected = time_stretch(input, rate);
+                for chunk in [1usize, 997, 100_000] {
+                    let mut stage = StretchStage::new(rate);
+                    let mut out = Vec::new();
+                    for part in input.chunks(chunk) {
+                        out.extend(stage.push(part));
+                    }
+                    out.extend(stage.finish());
+                    assert_eq!(out, expected, "len {len} rate {rate} con trozos de {chunk}");
+                }
+            }
+        }
     }
 
     #[test]
