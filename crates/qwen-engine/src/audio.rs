@@ -129,7 +129,7 @@ fn reflect_index(idx: isize, len: usize) -> usize {
 
 /// Anchura del haz de trayectorias y retardo de compromiso, en ventanas.
 const BEAM_WIDTH: usize = 8;
-const BEAM_DELAY: usize = 8;
+const BEAM_DELAY: usize = 16;
 
 /// Una trayectoria viva de la búsqueda en haz: puntuación acumulada, número de transiciones
 /// y posiciones de ventana aún no comprometidas (nunca el historial completo emitido).
@@ -210,6 +210,7 @@ pub struct StretchStage {
     sm_wsum: Vec<f32>,
     sm_acc_base: usize,
     sm_emitted: usize,
+    emit_tail: Vec<f32>,
 }
 
 impl StretchStage {
@@ -258,6 +259,7 @@ impl StretchStage {
             sm_wsum: Vec::new(),
             sm_acc_base: 0,
             sm_emitted: 0,
+            emit_tail: Vec::new(),
         }
     }
 
@@ -304,9 +306,55 @@ impl StretchStage {
             self.ha = self.hs as f64 * self.rate as f64;
         }
         let mut out = Vec::new();
+        let prev_tail: Vec<f32> = self.emit_tail.clone();
         self.process(true, &mut out);
         let final_len = self.oy + self.n;
         self.emit_until(final_len, &mut out);
+        // Si la sílaba final llega débil (decaimiento al entrar el EOS en la
+        // generación rápida), se compensa con una rampa suave hasta el último
+        // sample sonoro. Con el retardo del haz, ese tramo aún no se ha emitido
+        // al llegar aquí, así que la equivalencia por troceado se mantiene.
+        if prev_tail.len() >= 16384 && out.len() >= 8192 {
+            let mut combined: Vec<f32> = prev_tail;
+            combined.extend_from_slice(&out);
+            let base = combined.len() - out.len();
+            let peak = combined.iter().fold(0.0f32, |m, &v| m.max(v.abs()));
+            if peak > 0.0 {
+                if let Some(last_rel) = combined.iter().rposition(|&v| v.abs() > 0.03 * peak) {
+                    let rms = |seg: &[f32]| -> f64 {
+                        if seg.is_empty() {
+                            0.0
+                        } else {
+                            (seg.iter().map(|&v| (v as f64) * (v as f64)).sum::<f64>()
+                                / seg.len() as f64)
+                                .sqrt()
+                        }
+                    };
+                    let (lo_end, lo_prev) = (
+                        last_rel.saturating_sub(8192),
+                        last_rel.saturating_sub(16384),
+                    );
+                    let r_prev = rms(&combined[lo_prev..lo_end]);
+                    let r_last = rms(&combined[lo_end..=last_rel]);
+                    if r_prev > 0.02 && r_last < 0.6 * r_prev && last_rel >= base {
+                        let seg_peak = combined[lo_prev..=last_rel]
+                            .iter()
+                            .fold(0.0f32, |m, &v| m.max(v.abs()));
+                        let gmax = (0.99f32 / seg_peak.max(1e-9)).min(1.8);
+                        if gmax > 1.0 {
+                            for (i, s) in out.iter_mut().enumerate() {
+                                let abs = base + i;
+                                if abs > lo_prev && abs <= last_rel {
+                                    let t = (abs - lo_prev) as f32 / 16384.0;
+                                    let smooth = t * t * (3.0 - 2.0 * t);
+                                    *s *= 1.0 + (gmax - 1.0) * smooth;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         self.in_buf.clear();
         self.out_buf.clear();
         self.wsum_buf.clear();
@@ -333,6 +381,7 @@ impl StretchStage {
         if until <= self.emitted {
             return;
         }
+        let out_start = out.len();
         self.ensure_out(until);
         for abs in self.emitted..until {
             let idx = abs - self.out_base;
@@ -342,6 +391,11 @@ impl StretchStage {
             out.push(self.out_buf[idx]);
         }
         self.emitted = until;
+        self.emit_tail.extend_from_slice(&out[out_start..]);
+        if self.emit_tail.len() > 16384 {
+            let excess = self.emit_tail.len() - 16384;
+            self.emit_tail.drain(..excess);
+        }
     }
 
     fn drain_output(&mut self) {
@@ -1317,9 +1371,9 @@ mod tests {
         // Con el suavizado previo, la anticipación suma su retardo: las primeras 1024 muestras
         // suavizadas exigen el frame 6 del suavizado (su vecino derecho cierra la muestra
         // 1023), es decir 2048 muestras de entrada. El segundo salto además espera el
-        // compromiso del haz: la ventana 1 se emite en el paso 8, que exige 4352 muestras
-        // suavizadas (centro 3072 + 256 + 1024), cerradas con el frame 19 del suavizado
-        // (5376 de entrada).
+        // compromiso del haz: la ventana 1 se emite en el paso 16, que exige 7264 muestras
+        // suavizadas (centro 6144 + 96 + 1024), cerradas con el espectro 31 del suavizado
+        // (8448 de entrada).
         let input = sine_220(1);
         let mut stage = StretchStage::new(0.75);
         assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
@@ -1333,14 +1387,61 @@ mod tests {
             "la primera ventana cierra el primer salto"
         );
         assert!(
-            stage.push(&input[2048..5375]).is_empty(),
-            "el haz aún no ha llegado al paso 8 que compromete la segunda ventana"
+            stage.push(&input[2048..8447]).is_empty(),
+            "el haz aún no ha llegado al paso 16 que compromete la segunda ventana"
         );
         assert_eq!(
-            stage.push(&input[5375..5376]).len(),
+            stage.push(&input[8447..8448]).len(),
             512,
-            "con 5376 muestras de entrada el haz compromete y cierra el segundo salto"
+            "con 8448 muestras de entrada el haz compromete y cierra el segundo salto"
         );
+    }
+
+    #[test]
+    fn stretch_stage_tail_compensation_boosts_decaying_end() {
+        // Señal con final que decae (últimos 500 ms a amplitud decreciente) y silencio
+        // final corto: el tramo que decae debe salir compensado, por trozos igual que
+        // por lotes, y un final sostenido no debe recibir ganancia.
+        let sr = SAMPLE_RATE;
+        let mut input = Vec::new();
+        for i in 0..36000 {
+            input.push(0.5f32 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / sr as f32).sin());
+        }
+        for i in 0..12000 {
+            let t = i as f32 / 12000.0;
+            let amp = 0.5 * (1.0 - 0.9 * t);
+            input.push(amp * (2.0 * std::f32::consts::PI * 180.0 * (36000 + i) as f32 / sr as f32).sin());
+        }
+        input.extend(vec![0.0f32; 2400]);
+        let rms = |v: &[f32]| -> f64 {
+            (v.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>() / v.len() as f64).sqrt()
+        };
+        let expected = time_stretch(&input, 0.75);
+        for chunk in [997usize, 100_000] {
+            let mut stage = StretchStage::new(0.75);
+            let mut out = Vec::new();
+            for part in input.chunks(chunk) {
+                out.extend(stage.push(part));
+            }
+            out.extend(stage.finish());
+            assert_eq!(out, expected, "troceado de {chunk} con compensación de cola");
+        }
+        // Segmento de entrada [45000, 48000] (decaimiento avanzado) -> salida
+        // [60000, 64000] a ritmo 0,75: debe salir claramente por encima de su nivel.
+        let tail = rms(&expected[60000..64000]);
+        let in_tail = rms(&input[45000..48000]);
+        assert!(tail > 1.3 * in_tail, "cola compensada {tail} frente a entrada {in_tail}");
+
+        // Final sostenido (sin decaimiento): no se aplica ganancia de cola.
+        let mut sustained = Vec::new();
+        for i in 0..48000 {
+            sustained.push(0.5f32 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / sr as f32).sin());
+        }
+        sustained.extend(vec![0.0f32; 2400]);
+        let out2 = time_stretch(&sustained, 0.75);
+        let tail2 = rms(&out2[out2.len() - 9600 - 4800..out2.len() - 9600]);
+        let in2 = rms(&sustained[36000..38400]);
+        assert!(tail2 < 1.15 * in2, "final sostenido sin ganancia: {tail2} frente a {in2}");
     }
 
     #[test]
