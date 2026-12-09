@@ -115,8 +115,31 @@ fn test_e2e_determinism_and_abort() {
 
 /// Frames que el motor retiene tras el primer EOS (el mismo valor que `EOS_HOLD_FRAMES`).
 const EOS_HOLD_FRAMES: usize = 2;
-/// Muestras por frame: 80 ms a 24 kHz.
-const SAMPLES_PER_FRAME: usize = 1920;
+/// Muestras decodificadas reales (sin estirar) y frames de la misma síntesis con la voz a
+/// ritmo 1: el conteo de frames por 1920 no siempre coincide con lo que el decodificador
+/// entrega al cerrar (la secuencia generada depende de la plataforma), y la duración
+/// estirada esperada debe calcularse sobre las muestras reales que entran al estirador.
+fn generated_unstretched(
+    runtime: &ComputeRuntime,
+    model: &Model06B,
+    voice: &Voice,
+    req: &SynthesisRequest,
+    abort: &AbortHandle,
+    script: &Script,
+) -> (usize, usize) {
+    let mut plain_voice = voice.clone();
+    plain_voice.compensation_rate = 1.0;
+    let synth = Synthesizer {
+        runtime,
+        model,
+        voice: &plain_voice,
+    };
+    let mut scratch = SessionScratch::new();
+    let out = synth
+        .synthesize(&mut scratch, req, abort, script, Delivery::Buffer)
+        .unwrap();
+    (out.samples.unwrap().len(), out.timing.frames)
+}
 
 #[test]
 fn test_eos_hold_frames() {
@@ -145,9 +168,9 @@ fn test_eos_hold_frames() {
         ..Default::default()
     };
 
-    // Tras el primer EOS se generan exactamente `EOS_HOLD_FRAMES` frames más, y cada frame
-    // entregado aporta sus 1 920 muestras generadas (los de la cadena de silencio inicial
-    // no se entregan), estiradas después al ritmo efectivo de la voz.
+    // Tras el primer EOS se generan exactamente `EOS_HOLD_FRAMES` frames más, y las muestras
+    // entregadas (sin los de la cadena de silencio inicial) se estiran después al ritmo
+    // efectivo de la voz.
     let full_req = make_req(SynthesisRequest::default().max_frames);
     for text in ["Hola mundo", "Hmmm..."] {
         let mut scratch = SessionScratch::new();
@@ -167,11 +190,18 @@ fn test_eos_hold_frames() {
             samples.len(),
             "muestras entregadas de «{text}» (tras el estirado)"
         );
-        let generated = (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME;
+        // Las muestras decodificadas reales se miden sin estirar (mismo helper en todos los
+        // targets): derivarlas del número de frames contaminaba la duración esperada.
+        let (generated, plain_frames) =
+            generated_unstretched(&runtime, &model, &voice, &full_req, &abort, &script);
+        assert_eq!(plain_frames, t.frames, "frames sin estirar de «{text}»");
         let expected = ((generated - 1024) as f64 / voice.compensation_rate as f64 + 1024.0) as usize;
+        // Tolerancia del estirador: un salto de síntesis (512) por cerrar el bucle en saltos
+        // enteros, más el desvío máximo del último inicio (96 muestras de entrada / ritmo).
+        let tolerance = 512.0 + 96.0 / voice.compensation_rate as f64;
         assert!(
-            (samples.len() as i64 - expected as i64).abs() <= 512,
-            "muestras generadas de «{text}»: {generated} sin la cadena; estiradas se esperaban {expected} ±512 y hay {}",
+            (samples.len() as f64 - expected as f64).abs() <= tolerance,
+            "muestras generadas de «{text}»: {generated} sin la cadena; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
             samples.len()
         );
         if text == "Hola mundo" {
@@ -256,11 +286,23 @@ fn test_leading_silence_discard() {
         samples.len(),
         "el timing devuelto cuenta las muestras entregadas tras el estirado"
     );
-    let generated = (t.frames - t.leading_silence_frames) * SAMPLES_PER_FRAME;
+    // Como en `test_eos_hold_frames`, lo generado se mide sin estirar y la tolerancia es la
+    // del estirador en todos los targets: un salto de síntesis (512) por cerrar el bucle en
+    // saltos enteros, más el desvío máximo del último inicio (96 muestras de entrada / ritmo).
+    let (generated, plain_frames) = generated_unstretched(
+        &runtime,
+        &model,
+        &voice,
+        &make_req(SynthesisRequest::default().max_frames),
+        &abort,
+        &script,
+    );
+    assert_eq!(plain_frames, t.frames, "frames sin estirar");
+    let tolerance = 512.0 + 96.0 / voice.compensation_rate as f64;
     let expected = stretched_len(generated);
     assert!(
-        (samples.len() as i64 - expected as i64).abs() <= 512,
-        "generadas {generated} muestras sin la cadena; estiradas se esperaban {expected} ±512 y hay {}",
+        (samples.len() as f64 - expected as f64).abs() <= tolerance,
+        "generadas {generated} muestras sin la cadena; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
         samples.len()
     );
 
@@ -285,10 +327,13 @@ fn test_leading_silence_discard() {
     );
     assert_eq!(t.leading_silence_frames, 0);
     assert_eq!(t.samples_produced, samples.len());
-    let expected = stretched_len(3 * SAMPLES_PER_FRAME);
+    let (generated, plain_frames) =
+        generated_unstretched(&runtime, &model, &voice, &make_req(3), &abort, &script);
+    assert_eq!(plain_frames, 3, "frames sin estirar de la cadena");
+    let expected = stretched_len(generated);
     assert!(
-        (samples.len() as i64 - expected as i64).abs() <= 512,
-        "las 3 frames de cadena entregadas y estiradas esperaban {expected} ±512 y hay {}",
+        (samples.len() as f64 - expected as f64).abs() <= tolerance,
+        "las 3 frames de cadena entregadas: {generated} muestras generadas; estiradas se esperaban {expected} ±{tolerance:.0} y hay {}",
         samples.len()
     );
 }
