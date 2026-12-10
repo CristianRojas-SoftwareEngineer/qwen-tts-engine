@@ -275,7 +275,6 @@ pub(crate) fn generate_to_sink(
     let mut decoder_ms = 0.0f64;
     let mut chunks_decoded = 0usize;
     let mut max_backlog = 0usize;
-    let mut ttfa_ms: Option<f64> = None;
     let mut samples_produced = 0usize;
     let mut leading_silence_frames = 0usize;
     let mut decoder_err: Option<EngineError> = None;
@@ -304,13 +303,11 @@ pub(crate) fn generate_to_sink(
 
             // Entrega muestras al destino con la ganancia aplicada. La ganancia va justo antes
             // de la etapa de estirado, que envuelve al destino (elemento a elemento, mismos bits
-            // que aplicarla dentro de las rampas de borde); el TTFA es la primera entrega no vacía.
+            // que aplicarla dentro de las rampas de borde). El TTFA no se marca aquí, sino en la
+            // primera escritura no vacía del estirado al destino.
             let mut deliver = |samples: &[f32]| -> Result<(), EngineError> {
                 if samples.is_empty() {
                     return Ok(());
-                }
-                if ttfa_ms.is_none() {
-                    ttfa_ms = Some(t_start.elapsed().as_secs_f64() * 1000.0);
                 }
                 let emit = if (req.volume - 1.0).abs() < f32::EPSILON {
                     std::borrow::Cow::Borrowed(samples)
@@ -557,6 +554,10 @@ pub(crate) fn generate_to_sink(
 
     sink.finish()?;
 
+    // Se lee tras `finish`: en textos cortos la primera escritura del estirado ocurre al cerrar.
+    let ttfa_ms = stretch_sink
+        .first_write()
+        .map(|t| t.duration_since(t_start).as_secs_f64() * 1000.0);
     let frames = scratch.codec_codes.len() / NUM_CODEBOOKS;
     let total_ms = t_start.elapsed().as_secs_f64() * 1000.0;
     if !silent {
@@ -575,7 +576,7 @@ pub(crate) fn generate_to_sink(
             samples_produced,
             leading_silence_frames,
             first_eos_frame,
-        }, chunk_frames);
+        });
     }
 
     Ok(SynthesisTiming {
@@ -597,7 +598,7 @@ pub(crate) fn generate_to_sink(
     })
 }
 
-fn log_synthesis_summary(t: &SynthesisTiming, chunk_frames: usize) {
+fn log_synthesis_summary(t: &SynthesisTiming) {
     eprintln!(
         "\n  Generados {} frames ({:.1}s de audio)",
         t.frames,
@@ -628,8 +629,8 @@ fn log_synthesis_summary(t: &SynthesisTiming, chunk_frames: usize) {
     }
     if let Some(ttfa) = t.ttfa_ms {
         eprintln!(
-            "  TTFA: {:.0} ms (primer chunk de audio, chunk de {} frames)",
-            ttfa, chunk_frames
+            "  TTFA: {:.0} ms (primera entrega tras el estirado)",
+            ttfa
         );
     }
 }

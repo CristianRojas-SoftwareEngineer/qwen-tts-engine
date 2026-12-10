@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::time::Instant;
 
 use qwen_core::config::SAMPLE_RATE;
 
@@ -1063,6 +1064,7 @@ pub struct StretchSink<'a> {
     stage2: StretchStage,
     dest: &'a mut (dyn AudioSink + Send),
     written: usize,
+    first_write: Option<Instant>,
 }
 
 impl<'a> StretchSink<'a> {
@@ -1080,6 +1082,7 @@ impl<'a> StretchSink<'a> {
             stage2: StretchStage::new(second),
             dest,
             written: 0,
+            first_write: None,
         }
     }
 
@@ -1088,8 +1091,16 @@ impl<'a> StretchSink<'a> {
         self.written
     }
 
+    /// Instante de la primera escritura no vacía al destino interno, si la hubo.
+    pub fn first_write(&self) -> Option<Instant> {
+        self.first_write
+    }
+
     fn forward(&mut self, out: &[f32]) -> Result<(), EngineError> {
         if !out.is_empty() {
+            if self.first_write.is_none() {
+                self.first_write = Some(Instant::now());
+            }
             if self.stage.bypass && self.stage2.bypass {
                 self.dest.write_samples(out)?;
             } else {

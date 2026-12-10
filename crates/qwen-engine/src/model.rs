@@ -797,6 +797,9 @@ pub struct SynthesisTiming {
     pub frames: usize,
     pub chunks: usize,
     pub max_backlog_frames: usize,
+    /// Milisegundos desde el inicio de la síntesis hasta la primera escritura no vacía de la
+    /// etapa de estirado en su destino. No es el primer byte del cliente: el destino aún puede
+    /// retener muestras para la rampa de salida.
     pub ttfa_ms: Option<f64>,
     pub total_ms: f64,
     pub samples_produced: usize,
