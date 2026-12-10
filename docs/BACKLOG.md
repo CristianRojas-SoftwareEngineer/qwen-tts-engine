@@ -69,7 +69,7 @@ El hilo del decoder es co-crítico con el productor (Talker + Code Predictor). E
 | Decoder solo (estirado en bypass) | 43,6–47,3 |
 | Estirado (diferencia entre las dos filas anteriores) | 2,7–3,7 |
 
-El tiempo de pared no cambia al quitar el estirado (diferencia ≤ 0,09 s por texto): hoy marca el ritmo el productor, pero el hilo del decoder está a su altura, así que acelerar solo una de las dos ramas apenas mueve la pared. El vaciado tras el último frame es de 173–250 ms y la cola máxima, de 4–8 frames (nunca más de un chunk). En locuciones largas cada frame entrega ~100 ms de audio, así que el hilo del decoder fija en ellas un techo de RTF de ~0,47, más el prefill y el vaciado, que son fijos; `es-larga` está en 0,508.
+El tiempo de pared no cambia al quitar el estirado (diferencia ≤ 0,09 s por texto): hoy marca el ritmo el productor, pero el hilo del decoder está a su altura, así que acelerar solo una de las dos ramas apenas mueve la pared. El vaciado tras el último frame es de 173–250 ms y la cola máxima, de 4–8 frames (nunca más de un chunk). En locuciones largas cada frame entrega ~100 ms de audio, así que el hilo del decoder fija en ellas un techo de RTF de ~0,47, más el prefill y el vaciado, que son fijos; en esa medición `es-larga` dio 0,508.
 
 Dentro del decoder, sobre el mismo código de `speech_decoder.rs` y de los kernels que la v1.5.0, los cuatro bloques de upsample concentran ~84 % del tiempo. Dentro de cada bloque residual, la `conv1` dilatada de 7 taps consume ~78 % (~50 % del decoder completo); es una convolución completa `[ch, ch, 7]`, no depthwise. El decoder mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus.
 

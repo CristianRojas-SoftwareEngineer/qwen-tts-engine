@@ -130,7 +130,7 @@ fn reflect_index(idx: isize, len: usize) -> usize {
 
 /// Anchura del haz de trayectorias y retardo máximo de compromiso, en ventanas. El retardo
 /// crece con las ventanas ya comprometidas hasta este máximo (`BEAM_DELAY.min(compromisos)`),
-/// para que el arranque no espere 16 ventanas de anticipación antes del primer audio.
+/// para que al arrancar cada ventana no espere 16 de anticipación antes de comprometerse.
 const BEAM_WIDTH: usize = 8;
 const BEAM_DELAY: usize = 16;
 
@@ -168,8 +168,8 @@ enum BeamStep {
 /// la autocorrelación de la continuación natural es fiable (ratio ≥ 0,3). El haz compromete
 /// la ventana más antigua de la mejor trayectoria cuando esta acumula `min(16, ventanas ya
 /// comprometidas)` pendientes: el retardo crece en rampa desde 0 al arrancar hasta 16
-/// ventanas (8192 muestras de salida, ≈341 ms) en régimen estable, de modo que el primer
-/// audio no espera 16 ventanas de anticipación. Al cerrar se vacía por la mejor restante.
+/// ventanas (8192 muestras de salida, ≈341 ms) en régimen estable, de modo que las primeras
+/// ventanas no esperan 16 de anticipación. Al cerrar se vacía por la mejor restante.
 /// Para decidir cada paso se exigen las candidatas completas, así que la anticipación de
 /// entrada suma la de la búsqueda (`1024 + 96 + 512·rate` muestras ya suavizadas) y los
 /// pasos de avance del retardo vigente (`retardo·512·rate`).
@@ -325,8 +325,9 @@ impl StretchStage {
         self.emit_until(final_len, &mut out);
         // Si la sílaba final llega débil (decaimiento al entrar el EOS en la
         // generación rápida), se compensa con una rampa suave hasta el último
-        // sample sonoro. Con el retardo del haz, ese tramo aún no se ha emitido
-        // al llegar aquí, así que la equivalencia por troceado se mantiene.
+        // sample sonoro. La rampa solo toca las muestras que emite este cierre
+        // (`abs >= base`), que ningún troceado ha entregado aún, así que la
+        // equivalencia por troceado se mantiene.
         if prev_tail.len() >= 16384 && out.len() >= 8192 {
             let mut combined: Vec<f32> = prev_tail;
             combined.extend_from_slice(&out);
