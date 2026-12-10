@@ -113,8 +113,8 @@ AbortHandle  [Efímero por síntesis]      // Arc<AtomicBool> + poll opcional ac
 
 El tiempo de una síntesis es `prefill + max(productor, consumidor) + drenaje final`:
 
-- **Productor** (`Talker + CodePredictor`, en `pool`): debe generar cada frame en menos de 80 ms para que el *streaming* no se corte. Lo limita el ancho de banda de memoria: cada frame lee ~1 GiB de pesos cuantizados.
-- **Consumidor** (`SpeechDecoder`, en `sd_pool` y BLAS): casi todo su tiempo está en las convoluciones de los bloques de *upsample* (`sgemm`).
+- **Productor** (`Talker + CodePredictor`, en `pool`): para que el *streaming* no se corte, debe generar cada frame en menos tiempo que el audio que ese frame entrega: 80 ms decodificados, que el estirado convierte en ~90–100 ms entregados con la voz incorporada (ritmo efectivo 0,75). Lo limita el ancho de banda de memoria: cada frame lee ~1 GiB de pesos cuantizados.
+- **Consumidor** (hilo del decoder): decodifica con `SpeechDecoder` (en `sd_pool` y BLAS) y, al entregar cada chunk, ejecuta la etapa de estirado (`StretchSink`). El decoder pasa casi todo su tiempo en las convoluciones de los bloques de *upsample* (`sgemm`). Con la voz incorporada, productor y consumidor van a la par, ~47–50 ms por frame cada uno; el desglose está en `BACKLOG.md` («Acelerar el decoder»).
 - **Primer audio**: lo gobierna el prefill, y después el primer chunk del decoder con audio fuera de la cadena de silencio inicial. El primer chunk decodificado es de 2 frames, pero el audio de la cadena no se entrega, así que el primer chunk entregado puede ser posterior al primero decodificado.
 
 Con 4 núcleos físicos, productor y consumidor se reparten las mismas CPU y no hay tiempo real garantizado; las cifras de rendimiento por plataforma y modo están en [`BASELINE.md`](BASELINE.md) §8. Las optimizaciones vigentes están en [ADR-003](adr/003-cpu-inference-optimizations.md).

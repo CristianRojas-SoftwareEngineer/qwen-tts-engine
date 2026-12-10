@@ -60,27 +60,41 @@ Cuando un cliente necesite alternar voces entre peticiones seguidas, por ejemplo
 
 ### Qué es
 
-El decoder (`SpeechDecoder`, en `sd_pool`) es co-crítico con el productor: en régimen estable mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus. Dentro del decoder, los cuatro bloques de upsample concentran ~84 % del tiempo, y dentro de cada bloque residual la `conv1` completa dilatada de 7 taps consume ~78 % (es convolución completa `[ch, ch, 7]`, no depthwise). Cualquier mejora del productor se topa con este techo en torno a RTF 0,55 en el equipo de referencia.
+El hilo del decoder es co-crítico con el productor (Talker + Code Predictor). Ese hilo ejecuta el decoder (`SpeechDecoder`, en `sd_pool`) y además la etapa de estirado (`StretchSink`), que corre dentro de la entrega de cada chunk. Desglose de la v1.5.0 en el equipo de referencia: servidor persistente, `-j 4`, semilla 4 y medianas de 3 corridas por cada texto del corpus de `BASELINE.md` §4, con los hashes de referencia reproducidos antes de medir:
+
+| Etapa | ms por frame generado |
+|---|---|
+| Productor: Talker + Code Predictor | 47,8–49,1 (Talker 15,0–15,9; Code Predictor 31,9–33,6) |
+| Hilo del decoder: decoder + estirado | 47,2–50,1 |
+| Decoder solo (estirado en bypass) | 43,6–47,3 |
+| Estirado (diferencia entre las dos filas anteriores) | 2,7–3,7 |
+
+El tiempo de pared no cambia al quitar el estirado (diferencia ≤ 0,09 s por texto): hoy marca el ritmo el productor, pero el hilo del decoder está a su altura, así que acelerar solo una de las dos ramas apenas mueve la pared. El vaciado tras el último frame es de 173–250 ms y la cola máxima, de 4–8 frames (nunca más de un chunk). En locuciones largas cada frame entrega ~100 ms de audio, así que el hilo del decoder fija en ellas un techo de RTF de ~0,47, más el prefill y el vaciado, que son fijos; `es-larga` está en 0,508.
+
+Dentro del decoder, sobre el mismo código de `speech_decoder.rs` y de los kernels que la v1.5.0, los cuatro bloques de upsample concentran ~84 % del tiempo. Dentro de cada bloque residual, la `conv1` dilatada de 7 taps consume ~78 % (~50 % del decoder completo); es una convolución completa `[ch, ch, 7]`, no depthwise. El decoder mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus.
 
 ### Por qué no se hace ahora
 
-- Es el coste dominante sin una palanca de kernel ya identificada al nivel de detalle de las entradas de más abajo: bajando bytes no se baja tiempo si el recurso saturado son los FLOP por segundo.
+- No hay una palanca de kernel identificada: si el recurso saturado son los FLOP por segundo, bajar bytes no baja tiempo.
+- Acelerar solo el decoder no reduce la pared mientras el productor siga en ~48 ms/frame.
 
 ### Cuándo retomarla
 
-- Cuando el productor baje de ~43 ms/frame sostenidos o cuando una medición fresca del desglose por etapas confirme que el decoder sigue mandando.
+- Junto con una mejora del productor: cuando el Talker o el Code Predictor bajen el productor por debajo de ~47 ms/frame, el hilo del decoder pasa a marcar el ritmo, y cada ms que se le quite (al decoder o al estirado) baja la pared.
 
 ### Lo que ya está decidido
 
-- Nada sobre la forma de la optimización; el perfil por etapas (upsample 84 %, `conv1` ~50 % del decoder completo) es la evidencia de partida y debe re-medirse antes de tocar código.
+- Nada sobre la forma de la optimización.
 
 ### Lo que falta por analizar
 
 - Si una formulación matricial de la convolución dilatada (im2col ya cubre `conv1` en los bloques 2–3) puede extenderse al resto de bloques sin cambiar el redondeo, y a qué ritmo de FLOP/s está realmente cada variante en el equipo objetivo.
+- El reparto interno entre upsample y `conv1` exige instrumentar `speech_decoder.rs`: la línea `[HTTP] Desglose` del servidor solo da el total del hilo.
 
 ### Trabajo que supone
 
-- Instrumentar de nuevo por etapas (`speech_decoder.rs`), prototipar la formulación ganadora y decidirla con el protocolo de `BASELINE.md` §7 contra el baseline vigente.
+- Medir el desglose por etapas con la línea `[HTTP] Desglose` del servidor persistente. El coste del estirado se aísla con `rate` 4/3: con la compensación 0,75 de la voz, el ritmo efectivo queda en 1 y el estirado pasa a bypass, mientras la generación sigue idéntica.
+- Instrumentar `speech_decoder.rs` por etapas, prototipar la formulación ganadora y decidirla con el protocolo de `BASELINE.md` §7 contra el baseline vigente.
 
 ## Desempaquetado Q4_0 sin `vinserti128`: procesar dos bloques por iteración
 
@@ -90,11 +104,12 @@ El desempaquetado del kernel Q4_0 usa inserciones de 128 bits; procesar dos bloq
 
 ### Por qué no se hace ahora
 
-- El margen realista medido de la familia es pequeño: −1,5 a −2,5 ms/frame en el CP (del orden de −0,02 a −0,03 de RTF), y el decoder ya manda sobre el total, así que el efecto en RTF sería menor aún.
+- El margen realista medido de la familia es pequeño: −1,5 a −2,5 ms/frame en el CP (del orden de −0,02 a −0,03 de RTF).
+- El hilo del decoder (decoder + estirado, 47,2–50,1 ms/frame) va a la par del productor (47,8–49,1 ms/frame), según el desglose de la entrada anterior. Si solo baja el CP, la pared baja como mucho hasta el ritmo de ese hilo: del orden de 1 ms/frame o menos.
 
 ### Cuándo retomarla
 
-- Cuando el decoder deje de ser el techo (entrada del decoder) o cuando el CP vuelva a ser el camino crítico tras un cambio de modelo o de hilos.
+- Junto con una aceleración del hilo del decoder (entrada anterior), o cuando el CP vuelva a ser el único camino crítico tras un cambio de modelo o de hilos.
 
 ### Lo que ya está decidido
 
@@ -112,7 +127,7 @@ El desempaquetado del kernel Q4_0 usa inserciones de 128 bits; procesar dos bloq
 
 ### Qué es
 
-La caché KV del Talker crece cuadráticamente con la duración: a 400 frames ya son ~22,4 MiB de tráfico por frame en el escalado medido, y es el único término del coste cuyo crecimiento cambia la ley con la longitud de la locución.
+La caché KV del Talker crece linealmente con la duración, y su tráfico acumulado, cuadráticamente: a 400 frames (410 posiciones con el prompt), cada paso lee ~44,8 MiB de K y V en BF16 (28 capas × 1024 × 2 bytes por tensor y posición), y es el único término del coste cuyo crecimiento cambia la ley con la longitud de la locución.
 
 ### Por qué no se hace ahora
 
