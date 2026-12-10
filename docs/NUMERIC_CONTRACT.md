@@ -113,11 +113,11 @@ Tras cualquier cambio que no deba tocar el audio, el PCM tiene que coincidir con
 
 | Voz | `-l` | Frase | Duración (s) | Hash del PCM |
 |---|---|---|---|---|
-| `default` | English | corta | 3,14 | `a16ef8f45711caa5` |
-| `default` | English | intermedia | 8,19 | `9bf2b9b964fb1bcc` |
-| `default` | English | larga | 12,42 | `c756fe1b85df9714` |
-| `default` | Spanish | corta | 3,18 | `f860acf52a8e0381` |
-| `default` | Spanish | intermedia | 8,23 | `b60ed401e6d0e0f6` |
-| `default` | Spanish | larga | 14,55 | `ad3aa5dcb1f09bed` |
+| `default` | English | corta | 3,14 | `d1c81dcc78f53438` |
+| `default` | English | intermedia | 8,19 | `3fdec7cb3892d2fc` |
+| `default` | English | larga | 12,42 | `ae282a19d6426402` |
+| `default` | Spanish | corta | 3,18 | `b2c50b94670d508d` |
+| `default` | Spanish | intermedia | 8,23 | `0db5b21d6f8b885e` |
+| `default` | Spanish | larga | 14,55 | `19016bd578448d98` |
 
 Cambian esta tabla, y exigen regenerarla: el tamaño de bloque del prefill, cualquier cambio de redondeo en el Talker o el Code Predictor, el calendario de chunks, las rampas de borde, el suavizado espectral previo y el criterio de empalme del estirador (`StretchStage`), los frames que el Talker retiene tras el primer EOS, el descarte de la cadena de silencio inicial, el punto final que `plan_script` añade al texto y la voz incorporada `default` (su x-vector embebido o su compensación; véase [ADR-008](adr/008-synthesis-tempo.md)). En ARM64 el audio se compara con la ruta escalar de la misma máquina (`QWEN_KERNELS=scalar`), no con esta tabla (§2, punto 4).

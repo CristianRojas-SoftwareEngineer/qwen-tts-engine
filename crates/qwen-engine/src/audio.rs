@@ -128,7 +128,9 @@ fn reflect_index(idx: isize, len: usize) -> usize {
     }
 }
 
-/// Anchura del haz de trayectorias y retardo de compromiso, en ventanas.
+/// Anchura del haz de trayectorias y retardo máximo de compromiso, en ventanas. El retardo
+/// crece con las ventanas ya comprometidas hasta este máximo (`BEAM_DELAY.min(compromisos)`),
+/// para que el arranque no espere 16 ventanas de anticipación antes del primer audio.
 const BEAM_WIDTH: usize = 8;
 const BEAM_DELAY: usize = 16;
 
@@ -163,12 +165,14 @@ enum BeamStep {
 /// El empalme se decide con una búsqueda en haz de 8 trayectorias: cada una se expande con
 /// sus 8 mejores candidatas por correlación normalizada del solapamiento (primera mitad),
 /// penalización por desvío de `0,05·|desvío|/tol` y bonificación de fase por periodo cuando
-/// la autocorrelación de la continuación natural es fiable (ratio ≥ 0,3). El haz se
-/// compromete con un retardo fijo de 16 ventanas (8192 muestras de salida, ≈341 ms): al
-/// llegar al paso 16 se emite la ventana más antigua de la mejor trayectoria, y al cerrar se
-/// vacía por la mejor restante. Para decidir cada paso se exigen las candidatas completas,
-/// así que la anticipación de entrada suma la de la búsqueda (`1024 + 96 + 512·rate`
-/// muestras ya suavizadas) y 16 pasos de avance (`16·512·rate`).
+/// la autocorrelación de la continuación natural es fiable (ratio ≥ 0,3). El haz compromete
+/// la ventana más antigua de la mejor trayectoria cuando esta acumula `min(16, ventanas ya
+/// comprometidas)` pendientes: el retardo crece en rampa desde 0 al arrancar hasta 16
+/// ventanas (8192 muestras de salida, ≈341 ms) en régimen estable, de modo que el primer
+/// audio no espera 16 ventanas de anticipación. Al cerrar se vacía por la mejor restante.
+/// Para decidir cada paso se exigen las candidatas completas, así que la anticipación de
+/// entrada suma la de la búsqueda (`1024 + 96 + 512·rate` muestras ya suavizadas) y los
+/// pasos de avance del retardo vigente (`retardo·512·rate`).
 ///
 /// Cuando el ritmo no es la unidad, la alimentación pasa antes por un suavizado espectral
 /// temporal incremental: magnitudes STFT de frames de 1024 con salto 256 suavizadas
@@ -200,6 +204,8 @@ pub struct StretchStage {
     finished: bool,
     emitted: usize,
     beam: Vec<BeamPath>,
+    // Ventanas comprometidas por el haz: fijan el retardo vigente (`BEAM_DELAY.min(commits)`).
+    commits: usize,
     // Estado del suavizado espectral previo (inactivo en bypass).
     sm_win: Vec<f32>,
     sm_raw: Vec<f32>,
@@ -252,6 +258,7 @@ impl StretchStage {
                 steps: 0,
                 pending: VecDeque::new(),
             }],
+            commits: 0,
             sm_win: hann_window(1024),
             sm_raw: Vec::new(),
             sm_raw_base: 0,
@@ -811,6 +818,7 @@ impl StretchStage {
         self.xs = start0;
         self.oy = next_oy;
         self.added = true;
+        self.commits += 1;
         self.beam.retain(|p| p.pending.front().copied() == Some(start0));
         for path in &mut self.beam {
             path.pending.pop_front();
@@ -882,7 +890,7 @@ impl StretchStage {
             }
             match self.beam_expand_step(end) {
                 BeamStep::Expanded => {
-                    if self.beam_best_idx_pending() >= BEAM_DELAY {
+                    if self.beam_best_idx_pending() >= BEAM_DELAY.min(self.commits) {
                         self.beam_commit_oldest(out);
                     }
                 }
@@ -1488,12 +1496,13 @@ mod tests {
 
     #[test]
     fn stretch_stage_lookahead_at_design_rate() {
-        // Con el suavizado previo, la anticipación suma su retardo: las primeras 1024 muestras
-        // suavizadas exigen el frame 6 del suavizado (su vecino derecho cierra la muestra
-        // 1023), es decir 2048 muestras de entrada. El segundo salto además espera el
-        // compromiso del haz: la ventana 1 se emite en el paso 16, que exige 7264 muestras
-        // suavizadas (centro 6144 + 96 + 1024), cerradas con el espectro 31 del suavizado
-        // (8448 de entrada).
+        // Con el suavizado previo, la anticipación suma su retardo: el suavizado cierra las
+        // muestras en bloques de 256 con 1024 de entrada por delante, así que las primeras
+        // 1024 muestras suavizadas exigen 2048 de entrada. Los saltos siguientes esperan el
+        // compromiso del haz, cuyo retardo crece con las ventanas comprometidas: con retardo 0
+        // la ventana 1 se compromete en el paso 1, que exige 1504 muestras suavizadas (centro
+        // 384 + 96 + 1024, cerradas con 2560 de entrada); la ventana 3, con retardo 2, en el
+        // paso 4, que exige 2656 (centro 1536 + 96 + 1024, cerradas con 3840 de entrada).
         let input = sine_220(1);
         let mut stage = StretchStage::new(0.75);
         assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
@@ -1507,13 +1516,23 @@ mod tests {
             "la primera ventana cierra el primer salto"
         );
         assert!(
-            stage.push(&input[2048..8447]).is_empty(),
-            "el haz aún no ha llegado al paso 16 que compromete la segunda ventana"
+            stage.push(&input[2048..2559]).is_empty(),
+            "el haz aún no ha dado el paso 1 que compromete la segunda ventana"
         );
         assert_eq!(
-            stage.push(&input[8447..8448]).len(),
+            stage.push(&input[2559..2560]).len(),
             512,
-            "con 8448 muestras de entrada el haz compromete y cierra el segundo salto"
+            "con 2560 muestras de entrada el haz compromete y cierra el segundo salto"
+        );
+        assert_eq!(
+            stage.push(&input[2560..3839]).len(),
+            512,
+            "con retardo 1 la tercera ventana se compromete en el paso 2"
+        );
+        assert_eq!(
+            stage.push(&input[3839..3840]).len(),
+            512,
+            "con 3840 muestras de entrada el haz llega al paso 4 y cierra el cuarto salto"
         );
     }
 
