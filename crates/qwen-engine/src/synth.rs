@@ -118,7 +118,7 @@ impl Synthesizer<'_> {
 
 /// Texto plano hacia un buffer mono `f32` a 24 kHz con las métricas.
 ///
-/// Orden del buffer: ganancia y `time_stretch`.
+/// Orden del buffer: ganancia y estirado (en el productor, vía `StretchSink`).
 pub(crate) fn plain_buffer(
     job: &Run<'_>,
     scratch: &mut SessionScratch,

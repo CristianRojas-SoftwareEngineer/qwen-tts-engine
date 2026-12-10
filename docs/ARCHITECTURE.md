@@ -45,7 +45,8 @@ Model06B  [Inmutable, Send + Sync — se puede compartir entre hilos]
 Voice  [Inmutable por voz — unos pocos KB; la voz `default` va embebida en el binario]
  ├── name: String                         // `default`, el nombre guardado en el `.qvoice` o el del archivo
  ├── language_id: Option<i32>             // idioma declarado (`default` declara español)
- └── xvector: Vec<f32>                    // x-vector de 1024 valores
+ ├── xvector: Vec<f32>                    // x-vector de 1024 valores
+ └── compensation_rate: f32               // ritmo de compensación al sintetizar (0,75 en la voz incorporada)
      (`Voice::load` solo lee el `.qvoice`; no modifica `Model06B`.)
 
 Synthesizer<'a>  [Efímero, `Copy`: referencias a los tres niveles anteriores]
@@ -88,7 +89,7 @@ AbortHandle  [Efímero por síntesis]      // Arc<AtomicBool> + poll opcional ac
    - **`Script`** (`qwen-core`): `Plain(String)` o `Spans(Vec<SpanSpec>)`. `plan_script(texto, MarkupMode)` es el único sitio que divide el texto en tramos (`Utterance` o `Pause`), sin estado global.
    - **`Delivery`**: `Buffer` (todo el audio en memoria) o `Stream(&mut dyn AudioSink)` (chunks a un destino); ambas entregas aplican el mismo estirado incremental dentro del productor común, según el ritmo efectivo (petición × compensación de la voz × tramo; ADR-008). El estirado encadena dos `StretchStage` (la primera a 0,75 con warp de pausas ×1,5 en silencios, la segunda de ajuste a `efectivo/0,75`; ADR-008); cada etapa suaviza antes el espectro (frames de 1024 con salto 256, magnitudes [0,35, 0,30, 0,35] con fase conservada) y empalma con un haz de 8 trayectorias comprometido con 16 ventanas de retardo (8192 muestras de salida); a ritmo efectivo 1,0 la etapa no toca el audio.
    - Las cuatro combinaciones (`Plain`/`Spans` por `Buffer`/`Stream`) comparten el mismo generador, y `Buffer` y `Stream` dan el mismo PCM. `Plain` es un bucle productor-consumidor; `Spans` sintetiza cada tramo como `Plain` con ganancia `x·(v·o)` y los une con pausas y fundido cruzado de 45 ms (`compose.rs`).
-   - **`AudioSink`** es el único destino de audio; `EdgeRampSink<W: PcmWrite>` hace solo rampas de borde y retención, y los escritores (`StdoutWriter`, `Vec<u8>` y el HTTP *chunked* de `qwen-app`) solo escriben bytes. La ganancia la aplica `synthesize` justo antes del destino.
+   - **`AudioSink`** es el único destino de audio; `EdgeRampSink<W: PcmWrite>` hace solo rampas de borde y retención, y los escritores (`StdoutWriter`, `Vec<u8>` y el HTTP *chunked* de `qwen-app`) solo escriben bytes. La ganancia la aplica `synthesize` justo antes del estirado (`StretchSink` envuelve al destino).
    - **Una regla de idioma** (`effective_language`): pedido, voz o español. La preparación de la petición está en `qwen-app/src/request.rs` (`from_cli` y `from_http`), el único sitio que aplica `plan_script`, `resolve_sampling` y `effective_language`.
 2. **Ejecución por tramo**:
    - **Prefill**: siempre completo (`kv_len = 0`) vía `FfiBlas` usando `nt` hilos.

@@ -6,7 +6,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ### Añadido
 
-- **Tempo de síntesis:** toda voz clonada nace de una referencia acelerada a 1,5× (compresión mel con media generalizada p=0,95, sin preprocesar la señal) y guarda una compensación fija de **0,75** que se aplica al sintetizar. La voz incorporada `default` se regeneró con la misma cadena desde la grabación `Speech Sampler`. El cómputo por segundo entregado baja: locución larga de aceptación de 0,695 s a 0,517 s (−25,6 %) y textos cortos −22,4 % ([ADR-011](docs/adr/011-synthesis-tempo.md)).
+- **Tempo de síntesis:** toda voz clonada nace de una referencia acelerada a 1,5× (compresión mel con media generalizada p=0,95, sin preprocesar la señal) y guarda una compensación fija de **0,75** que se aplica al sintetizar. La voz incorporada `default` se regeneró con la misma cadena desde la grabación `Speech Sampler`. El cómputo por segundo entregado baja: locución larga de aceptación de 0,695 s a 0,517 s (−25,6 %) y textos cortos −22,4 % ([ADR-008](docs/adr/008-synthesis-tempo.md)).
 - **Estirado con ritmo distinto de 1 en *streaming*:** desaparecen las tres prohibiciones (síntesis, CLI `--stdout` y campo `rate` en `/v1/tts/stream`, que ahora se honra dentro de `[0,25, 4,0]`).
 
 ### Cambiado
@@ -20,13 +20,13 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 - **Voz crujiente grave (*vocal fry*) del estirador:** al acotar la búsqueda del haz a ±96 muestras (antes ±256) desaparece el crujido de inicio medido (14 % → 0 % de frames en la celda del defecto), con limpieza igual o mejor.
 - **Sílaba final débil en tempo rápido:** al cerrar, si el último tramo sonoro decae por debajo del 60 % del anterior, se compensa con una rampa suave acotada por pico; los finales sostenidos no se tocan.
-- **Nivel entregado:** con la huella de tempo, `StretchSink` aplica +3 dB solo cuando estira (el pico máximo del corpus de validación, 0,62, queda en 0,89, sin recorte), en lugar de normalizar la ganancia de la referencia al clonar.
+- **Nivel entregado:** con la huella de tempo, `StretchSink` aplica +3 dB solo cuando estira (el pico máximo del corpus de validación, 0,63, queda en 0,89, sin recorte), en lugar de normalizar la ganancia de la referencia al clonar.
 
 ## [1.4.0] — 2026-11-27
 
 ### Cambiado
 
-- **Temperatura por defecto 0,45** (antes 0,325), en la CLI, el HTTP y la API Rust. Es la que menos voz crujiente añade al cierre de las frases de las medidas entre 0,300 y 0,500, y la que suena más natural a la escucha ([ADR-010](docs/adr/010-default-temperature-and-reference-duration.md)). Cambia el audio de toda petición sin temperatura explícita.
+- **Temperatura por defecto 0,45** (antes 0,325), en la CLI, el HTTP y la API Rust. Es la que menos voz crujiente añade al cierre de las frases de las medidas entre 0,300 y 0,500, y la que suena más natural a la escucha ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). Cambia el audio de toda petición sin temperatura explícita.
 - **Cambia el audio de referencia:** cambian tres de los cuatro hashes de la tabla y dos duraciones (inglés, larga: 12,80 s; español, larga: 14,24 s). La frase corta en inglés no cambia.
 - **La ayuda de la CLI toma la temperatura por defecto de la constante**, en lugar de repetirla escrita.
 
@@ -51,7 +51,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 ### Corregido
 
 - **README:** la fila de Windows de «Dependencias por plataforma» decía que no hacía falta MSYS2 ni el OpenBLAS propio; solo Visual Studio sobra.
-- **Cifras de rendimiento** (README, [ADR-005](docs/adr/005-cpu-inference-optimizations.md) y `ARCHITECTURE.md`), medidas de nuevo con la v1.2.1:
+- **Cifras de rendimiento** (README, [ADR-003](docs/adr/003-cpu-inference-optimizations.md) y `ARCHITECTURE.md`), medidas de nuevo con la v1.2.1:
   - **Equipo de referencia:** sin carga se mantiene (RTF 0,67 en la frase larga en español). Con una carga de fondo moderada da 0,99–1,02, no 0,93–0,95, así que con carga no hay margen de tiempo real.
   - **Máquina Windows de 4 núcleos de la CI:** da 1,16–1,28 y ya no llega a tiempo real. La v1.0.0 da hoy 1,47–1,63 en ella, así que cambió la máquina, no el motor.
   - **macOS:** sin cambios (0,23–0,25).
@@ -62,13 +62,13 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 Sin cambios en el binario ni en el audio.
 
 - **Pruebas:** los temporales de las pruebas van a `target/` y cada prueba borra los suyos al terminar, también si falla.
-- **Documentación:** la voz crepitante ocasional de la última sílaba queda descrita como limitación del modelo ([ADR-007](docs/adr/007-natural-voice-stepwise-text-int8-talker.md)).
+- **Documentación:** la voz crepitante ocasional de la última sílaba queda descrita como limitación del modelo ([ADR-005](docs/adr/005-natural-voice-stepwise-text-int8-talker.md)).
 
 ## [1.2.0] — 2026-11-24
 
 ### Cambiado
 
-- **El audio empieza con voz:** el motor ya no entrega el silencio con que el modelo arranca cada síntesis y cada tramo del marcado (los frames iniciales seguidos con los códigos de silencio de este checkpoint). En 36 síntesis en español, el silencio inicial baja de 480 a 40 ms de mediana. Detalle en [ADR-009](docs/adr/009-leading-silence.md).
+- **El audio empieza con voz:** el motor ya no entrega el silencio con que el modelo arranca cada síntesis y cada tramo del marcado (los frames iniciales seguidos con los códigos de silencio de este checkpoint). En 36 síntesis en español, el silencio inicial baja de 480 a 40 ms de mediana. Detalle en [ADR-006](docs/adr/006-synthesis-edges.md).
   - El primer audio entregado (TTFA) llega más tarde, de unos 400 a unos 570–610 ms, porque el primer chunk ya no es silencio; la voz se oye antes.
   - El audio entregado dura menos para el mismo trabajo, así que el RTF calculado sobre él sube.
   - Las pausas del marcado se acercan a lo pedido, porque cada tramo ya no suma su silencio inicial.
@@ -78,7 +78,7 @@ Sin cambios en el binario ni en el audio.
 
 ### Cambiado
 
-- **La última sílaba ya no se corta** («Hola mundo» se oía «Hola mund»): tras el primer fin de síntesis que elige el modelo, el motor genera 2 frames más. Detalle en [ADR-008](docs/adr/008-end-of-synthesis.md).
+- **La última sílaba ya no se corta** («Hola mundo» se oía «Hola mund»): tras el primer fin de síntesis que elige el modelo, el motor genera 2 frames más. Detalle en [ADR-006](docs/adr/006-synthesis-edges.md).
 - **El texto termina con punto final:** si el texto, o el último tramo hablado del marcado, no termina en `.`, `!`, `?`, `…` o `...`, el motor añade un punto; una `,`, `;` o `:` final se sustituye por punto. El punto añade un token, así que un texto que llegaba justo al límite de posiciones puede pasar a rechazarse.
 - **Cambia el audio de referencia** de las cuatro frases.
 

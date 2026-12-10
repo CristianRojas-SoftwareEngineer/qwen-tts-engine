@@ -957,7 +957,7 @@ fn edge_fade_out(s: f32, i: usize, n_samples: usize, fade_out: usize) -> f32 {
 }
 
 /// Rampas de borde para salidas en *streaming*, con el mismo resultado bit a bit que
-/// `encode_wav_bytes` sobre el audio completo (la ganancia se aplica antes, fuera de aquí).
+/// `encode_wav_bytes` sobre el audio completo (la ganancia y el estirado van antes, fuera de aquí).
 ///
 /// La rampa de salida necesita saber dónde acaba el audio: se retienen los últimos 40 ms (y todo
 /// hasta acumular 80 ms, para que las longitudes de rampa sean las definitivas) y se emiten con la
@@ -1128,7 +1128,7 @@ pub trait PcmWrite {
 
 /// Único destino de audio del camino de síntesis en *streaming*: aplica las rampas de borde
 /// (entrada de 5 ms, salida de 40 ms, con retención de la cola) y entrega el PCM a `W`.
-/// No aplica ganancia: el llamador la aplica justo antes (`apply_gain`).
+/// No aplica ganancia: la aplica `synthesize` antes de la etapa de estirado (`apply_gain`).
 pub struct EdgeRampSink<W: PcmWrite> {
     ramp: StreamEdgeRamp,
     writer: W,

@@ -15,7 +15,7 @@
 | `-h`, `--help` | Imprime la ayuda de uso por `stderr` y termina. | `0` |
 | `--caps` | Inicializa el runtime con `-j`, imprime capacidades SIMD/hilos/BLAS a `stdout` y termina. | `0` |
 | `--self-test` | Ejecuta la batería numérica de kernels hacia `stdout`. | `0` si pasa, `1` si falla |
-| `--list-voices <dir>` | Lista los `.qvoice` de `<dir>` (o un archivo `.qvoice` puntual): por voz, archivo, idioma (`-` si no tiene) y tamaño. Un archivo que el lector rechaza (por ejemplo, una versión distinta de la 6) aparece con `no compatible: <mensaje>`. La voz `default` no se lista: no es un archivo. | `0` / `1` |
+| `--list-voices <dir>` | Lista los `.qvoice` de `<dir>` (o un archivo `.qvoice` puntual): por voz, archivo, idioma (`-` si no tiene) y tamaño. Un archivo que el lector rechaza (por ejemplo, una versión distinta de la 7) aparece con `no compatible: <mensaje>`. La voz `default` no se lista: no es un archivo. | `0` / `1` |
 
 ### 1.2 Flags de modelo, voz y muestreo
 
@@ -149,7 +149,7 @@ let model = Model06B::load(Path::new("models/qwen3-tts-0.6b-base"), &runtime, fa
 
 ### 3.2 `Voice` y `SessionScratch`
 
-`Voice` es la única representación de una voz: `name`, `language_id: Option<i32>` (idioma declarado; `None` si no declara ninguno) y `xvector: Vec<f32>`.
+`Voice` es la única representación de una voz: `name`, `language_id: Option<i32>` (idioma declarado; `None` si no declara ninguno), `xvector: Vec<f32>` y `compensation_rate: f32` (ritmo de compensación al sintetizar; 0,75 en la voz incorporada y en las clonadas).
 
 - **Voz `default` incorporada**, que declara español (`2054`):
   ```rust
@@ -192,7 +192,7 @@ synth.synthesize(
 - **`Script`**: `Plain(String)` (texto sin marcado) o `Spans(Vec<SpanSpec>)` (tramos hablados y pausas). `qwen_core::plan_script(text, MarkupMode::{Auto, Literal})` es el único sitio que divide el texto en tramos y que fija su punto final. Quien construye un `Script` directamente (por ejemplo `Script::Plain("Hello from Rust!")`) no recibe el punto y sintetiza el texto tal cual.
 - **`Delivery`**: `Buffer` devuelve todo el audio en `SynthesisOutput::samples`; `Stream(&mut sink)` entrega chunks al destino. Ambas entregas aplican el mismo estirado incremental dentro del productor común (ritmo efectivo: petición × compensación de la voz × tramo) y dan el mismo PCM, también con ritmo distinto de la unidad (`NUMERIC_CONTRACT.md` §4, invariante 5; ADR-008).
 - **`SynthesisRequest`**: `language_id` (ya resuelto con `effective_language(pedido, voz)`: pedido, voz o español), `sampling: SamplingParams` (`temperature`, `top_k`, `top_p`, `rep_penalty`, `seed`), `max_frames`, `chunk_frames`, `volume`, `rate`, `compose_pause_s` y `silent: bool`. Los valores por defecto (0,45 / 50 / 1,0 / 1,05 / 4, 8192 frames, chunks de 10) están en un solo sitio.
-- **Destinos de audio**: el trait `AudioSink` (`write_samples(&mut self, &[f32])` y `finish(&mut self)`) es el único destino del camino. `MemorySink` acumula `f32`; `EdgeRampSink<W: PcmWrite>` aplica las rampas de borde (5 ms de entrada, 40 ms de salida con retención) y convierte a PCM `s16le`, y no aplica ganancia (la aplica `synthesize` antes de escribir). `PcmWrite` (`write_pcm` y `finish`) tiene escritores incluidos —`StdoutWriter` y `Vec<u8>`— o uno propio.
+- **Destinos de audio**: el trait `AudioSink` (`write_samples(&mut self, &[f32])` y `finish(&mut self)`) es el único destino del camino. `MemorySink` acumula `f32`; `EdgeRampSink<W: PcmWrite>` aplica las rampas de borde (5 ms de entrada, 40 ms de salida con retención) y convierte a PCM `s16le`, y no aplica ganancia (la aplica `synthesize` antes de la etapa de estirado del productor común). `PcmWrite` (`write_pcm` y `finish`) tiene escritores incluidos —`StdoutWriter` y `Vec<u8>`— o uno propio.
 
 ### 3.4 Cancelación cooperativa (`AbortHandle`) y marcado
 
@@ -238,7 +238,7 @@ Formato actual de las líneas de diagnóstico que el motor escribe en `stderr`. 
   `semilla: <u32>` *(o `semilla: <u32> (automática/temporal)`)*
 - **Generación en pipeline** (`pipeline.rs`):
   `  Frames de silencio inicial descartados: <K>` (solo sin `-S`; los frames de la cadena de silencio inicial cuyo audio no se entregó, también cuando valen 0; no sale si la síntesis se cancela o falla) y
-  `  Generados <N> frames (<S>s de audio)` (`N` son los frames generados y `S` los segundos de audio que entrega el decodificador, antes de `--rate`; no incluye el audio descartado)
+  `  Generados <N> frames (<S>s de audio)` (`N` son los frames generados y `S` los segundos de audio que entrega el decodificador, antes del estirado; no incluye el audio descartado)
 - **Final de la síntesis** (`pipeline.rs`, solo sin `-S`): `  EOS en el frame <N>` (el frame del primer `CODEC_EOS`; no sale si la síntesis llega al tope sin EOS) y `  Frames retenidos tras el EOS: <M>` (los frames que el Talker generó tras él: 2, o 1 si el tope lo cortó; no sale si la síntesis se cancela).
 - **Servidor HTTP al arrancar** (`http.rs`): `[HTTP] Calentamiento: <ms> ms` (o `[HTTP] Calentamiento fallido (sin efecto en las peticiones): <causa>`).
 - **Servidor HTTP al recibir una petición** (`http.rs`):

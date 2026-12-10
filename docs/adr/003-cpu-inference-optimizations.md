@@ -27,4 +27,4 @@
 
 - El prefill permanece en BF16→F32: cuantizarlo degrada el tono y la inteligibilidad medidos. No se retiran `ftz_on()` de los kernels (única garantía FTZ/DAZ en los hilos que no la activan al nacer) ni se fusionan los despachos del Code Predictor cuyas capas dependen cada una de la anterior.
 - Con 4 núcleos no hay tiempo real con carga: productor y decoder se reparten las mismas CPU y esa partición es la palanca pendiente conocida.
-- La compatibilidad de audio entre plataformas no existe: BLAS y `libm` redondean distinto y el muestreo autorregresivo amplifica la diferencia; en ARM el audio se compara contra la ruta escalar de la misma máquina (ver `BASELINE.md` §9).
+- La compatibilidad de audio entre plataformas no existe: BLAS y `libm` redondean distinto y el muestreo autorregresivo amplifica la diferencia; en ARM el audio se compara contra la ruta escalar de la misma máquina (ver [`NUMERIC_CONTRACT.md`](../NUMERIC_CONTRACT.md) §2, punto 4).

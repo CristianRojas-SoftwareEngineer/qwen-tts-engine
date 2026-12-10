@@ -303,8 +303,8 @@ pub(crate) fn generate_to_sink(
             let mut discarded_frames = 0usize;
 
             // Entrega muestras al destino con la ganancia aplicada. La ganancia va justo antes
-            // del destino (elemento a elemento, mismos bits que aplicarla dentro de las rampas
-            // de borde); el TTFA es la primera entrega no vacía.
+            // de la etapa de estirado, que envuelve al destino (elemento a elemento, mismos bits
+            // que aplicarla dentro de las rampas de borde); el TTFA es la primera entrega no vacía.
             let mut deliver = |samples: &[f32]| -> Result<(), EngineError> {
                 if samples.is_empty() {
                     return Ok(());
