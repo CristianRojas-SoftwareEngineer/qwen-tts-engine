@@ -367,6 +367,20 @@ impl StretchStage {
         out
     }
 
+    /// Cota inferior de las muestras que la etapa aún emitirá hasta cerrar:
+    /// `(oy + n − emitted) + min(pendientes del haz)·hs`. Es una cota porque `oy` nunca
+    /// decrece y el cierre emite hasta `oy + n` tras comprometer todas las pendientes de la
+    /// mejor trayectoria, cada una con un salto `hs`. Vale 0 en bypass, tras cerrar o antes de
+    /// colocar la primera ventana (allí el cierre aún puede cambiar la geometría).
+    pub fn guaranteed_ahead(&self) -> usize {
+        if self.bypass || self.finished || !self.added {
+            return 0;
+        }
+        let placed = (self.oy + self.n).saturating_sub(self.emitted);
+        let pending = self.beam.iter().map(|p| p.pending.len()).min().unwrap_or(0);
+        placed + pending * self.hs
+    }
+
     fn total_in(&self) -> usize {
         self.in_base + self.in_buf.len()
     }
@@ -960,9 +974,12 @@ fn edge_fade_out(s: f32, i: usize, n_samples: usize, fade_out: usize) -> f32 {
 /// Rampas de borde para salidas en *streaming*, con el mismo resultado bit a bit que
 /// `encode_wav_bytes` sobre el audio completo (la ganancia y el estirado van antes, fuera de aquí).
 ///
-/// La rampa de salida necesita saber dónde acaba el audio: se retienen los últimos 40 ms (y todo
-/// hasta acumular 80 ms, para que las longitudes de rampa sean las definitivas) y se emiten con la
-/// llamada siguiente o en `finish`.
+/// La rampa de salida necesita saber dónde acaba el audio. Con `ahead`, cota inferior de las
+/// muestras que aún llegarán, el total final es al menos `n_min = emitidas + retenidas + ahead`:
+/// se emite todo hasta `n_min − 960` (fuera de los 40 ms finales) y nada mientras `n_min` no
+/// llegue a 1920 (80 ms, para que las longitudes de rampa sean las definitivas). Con `ahead`
+/// 0 se retienen los últimos 40 ms recibidos; el resto se emite con la llamada siguiente o en
+/// `finish`.
 struct StreamEdgeRamp {
     pending: Vec<f32>,
     emitted: usize,
@@ -977,16 +994,23 @@ impl StreamEdgeRamp {
     }
 
     /// Añade `samples` y escribe en `out` (PCM s16le) las muestras que ya no pueden caer en la
-    /// rampa de salida.
-    fn push(&mut self, samples: &[f32], out: &mut Vec<u8>) {
+    /// rampa de salida, sabiendo que llegarán al menos `ahead` muestras más.
+    fn push_ahead(&mut self, samples: &[f32], ahead: usize, out: &mut Vec<u8>) {
         self.pending.extend_from_slice(samples);
         let (fade_in_max, hold) = edge_fade_lens(usize::MAX);
+        let n_min = self.emitted + self.pending.len() + ahead;
         // Con al menos 2 × `hold` muestras en total, las rampas definitivas son las máximas y
-        // ninguna muestra fuera de las últimas `hold` cae en la de salida.
-        if self.emitted + self.pending.len() < 2 * hold {
+        // ninguna muestra antes de `n_min − hold` cae en la de salida.
+        if n_min < 2 * hold {
             return;
         }
-        let ready = self.pending.len() - hold;
+        // Una cota anterior mayor pudo dejar `emitted` por encima de `n_min − hold`.
+        let ready = (n_min - hold)
+            .saturating_sub(self.emitted)
+            .min(self.pending.len());
+        if ready == 0 {
+            return;
+        }
         out.reserve(ready * 2);
         for (j, &s) in self.pending[..ready].iter().enumerate() {
             let v = edge_fade_in(s, self.emitted + j, fade_in_max);
@@ -1022,6 +1046,15 @@ pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), EngineError> {
 
 pub trait AudioSink: Send {
     fn write_samples(&mut self, samples: &[f32]) -> Result<(), EngineError>;
+
+    /// Como `write_samples`, con `ahead`: cota inferior de las muestras que el emisor aún
+    /// entregará después de estas antes de `finish`. Puede llegar con `samples` vacío para
+    /// anunciar que la cota creció. Los destinos que no la usan la ignoran.
+    fn write_samples_ahead(&mut self, samples: &[f32], ahead: usize) -> Result<(), EngineError> {
+        let _ = ahead;
+        self.write_samples(samples)
+    }
+
     fn finish(&mut self) -> Result<(), EngineError>;
 }
 
@@ -1096,20 +1129,35 @@ impl<'a> StretchSink<'a> {
         self.first_write
     }
 
-    fn forward(&mut self, out: &[f32]) -> Result<(), EngineError> {
-        if !out.is_empty() {
-            if self.first_write.is_none() {
-                self.first_write = Some(Instant::now());
-            }
-            if self.stage.bypass && self.stage2.bypass {
-                self.dest.write_samples(out)?;
-            } else {
-                let boosted: Vec<f32> =
-                    out.iter().map(|&v| v * STRETCH_MAKEUP_GAIN).collect();
-                self.dest.write_samples(&boosted)?;
-            }
-            self.written += out.len();
+    /// Cota inferior de las muestras que el estirado aún entregará: la de la segunda pasada
+    /// cuando estira, y si no la de la primera (0 si ambas están en bypass).
+    fn guaranteed_ahead(&self) -> usize {
+        if self.stage2.bypass {
+            self.stage.guaranteed_ahead()
+        } else {
+            self.stage2.guaranteed_ahead()
         }
+    }
+
+    /// Escribe `out` con la cota `ahead`; también con `out` vacío si la cota es positiva, para
+    /// que el destino libere muestras retenidas.
+    fn forward(&mut self, out: &[f32], ahead: usize) -> Result<(), EngineError> {
+        if out.is_empty() {
+            if ahead > 0 {
+                self.dest.write_samples_ahead(out, ahead)?;
+            }
+            return Ok(());
+        }
+        if self.first_write.is_none() {
+            self.first_write = Some(Instant::now());
+        }
+        if self.stage.bypass && self.stage2.bypass {
+            self.dest.write_samples_ahead(out, ahead)?;
+        } else {
+            let boosted: Vec<f32> = out.iter().map(|&v| v * STRETCH_MAKEUP_GAIN).collect();
+            self.dest.write_samples_ahead(&boosted, ahead)?;
+        }
+        self.written += out.len();
         Ok(())
     }
 }
@@ -1118,14 +1166,15 @@ impl AudioSink for StretchSink<'_> {
     fn write_samples(&mut self, samples: &[f32]) -> Result<(), EngineError> {
         let mid = self.stage.push(samples);
         let out = self.stage2.push(&mid);
-        self.forward(&out)
+        let ahead = self.guaranteed_ahead();
+        self.forward(&out, ahead)
     }
 
     fn finish(&mut self) -> Result<(), EngineError> {
         let mid = self.stage.finish();
         let mut out = self.stage2.push(&mid);
         out.extend(self.stage2.finish());
-        self.forward(&out)?;
+        self.forward(&out, 0)?;
         self.dest.finish()
     }
 }
@@ -1138,7 +1187,11 @@ pub trait PcmWrite {
 }
 
 /// Único destino de audio del camino de síntesis en *streaming*: aplica las rampas de borde
-/// (entrada de 5 ms, salida de 40 ms, con retención de la cola) y entrega el PCM a `W`.
+/// (entrada de 5 ms, salida de 40 ms) y entrega el PCM a `W`. Retiene solo lo que aún puede
+/// caer en los últimos 40 ms según la cota de cola que recibe con `write_samples_ahead` (la de
+/// `StretchSink` cuando estira); con cota 0, como en la composición por tramos (`SeamWriter`),
+/// retiene los últimos 40 ms recibidos. Una cancelación entrega el audio ya emitido sin rampa
+/// de salida.
 /// No aplica ganancia: la aplica `synthesize` antes de la etapa de estirado (`apply_gain`).
 pub struct EdgeRampSink<W: PcmWrite> {
     ramp: StreamEdgeRamp,
@@ -1163,11 +1216,15 @@ impl<W: PcmWrite> EdgeRampSink<W> {
 
 impl<W: PcmWrite + Send> AudioSink for EdgeRampSink<W> {
     fn write_samples(&mut self, samples: &[f32]) -> Result<(), EngineError> {
-        if samples.is_empty() {
+        self.write_samples_ahead(samples, 0)
+    }
+
+    fn write_samples_ahead(&mut self, samples: &[f32], ahead: usize) -> Result<(), EngineError> {
+        if samples.is_empty() && ahead == 0 {
             return Ok(());
         }
         let mut buf = Vec::new();
-        self.ramp.push(samples, &mut buf);
+        self.ramp.push_ahead(samples, ahead, &mut buf);
         self.total_samples += samples.len();
         if !buf.is_empty() {
             self.writer.write_pcm(&buf)?;
@@ -1688,6 +1745,77 @@ mod tests {
                         "n={n} volume={volume} chunk={chunk}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn stretch_sink_tail_bound_matches_full_wav() {
+        // Senoide modulada con ruido y una pausa en medio (para el warp de pausas): con el
+        // estirado activo y cualquier troceado, la cota de cola de cada etapa nunca supera lo
+        // que la etapa emite después, y las rampas emitidas con ella dan el mismo PCM que las
+        // rampas sobre el audio estirado completo, también en audios cortos, donde la cota
+        // decide cuándo se alcanzan los 80 ms.
+        let mut seed = 0x9e37_79b9u32;
+        let mut long: Vec<f32> = sine_220(3)
+            .iter()
+            .enumerate()
+            .map(|(i, &s)| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = ((seed >> 8) as f32 / 16_777_216.0 - 0.5) * 0.1;
+                s * (0.6 + 0.4 * (i as f32 / 3000.0).sin()) + noise
+            })
+            .collect();
+        long[30_000..40_000].iter_mut().for_each(|s| *s = 0.0);
+        for len in [2_100usize, 2_600, 3_500, 6_000, long.len()] {
+            let input = &long[..len];
+            for rate in [0.75f32, 1.2] {
+                for chunk in [1usize, 997, 1920] {
+                    let mut stage = StretchStage::new(rate);
+                    let mut emitted = 0usize;
+                    let mut bounds = Vec::new();
+                    for part in input.chunks(chunk) {
+                        emitted += stage.push(part).len();
+                        bounds.push(emitted + stage.guaranteed_ahead());
+                    }
+                    let total = emitted + stage.finish().len();
+                    let worst = bounds.iter().copied().max().unwrap_or(0);
+                    assert!(
+                        worst <= total,
+                        "len {len}, rate {rate}, trozos de {chunk}: cota {worst} > total {total}"
+                    );
+                }
+            }
+            check_tail_bound_ramps(input);
+        }
+    }
+
+    fn check_tail_bound_ramps(input: &[f32]) {
+        for rate in [0.75f32, 0.9] {
+            let mut batch = MemorySink::new(0);
+            {
+                let mut sink = StretchSink::new(rate, &mut batch);
+                sink.write_samples(input).unwrap();
+                sink.finish().unwrap();
+            }
+            let expected = encode_wav_bytes(&batch.samples)[44..].to_vec();
+            for chunk in [997usize, 1920, 3840, 100_000] {
+                let mut dest = EdgeRampSink::new(Vec::<u8>::new());
+                let mut bound_used = false;
+                {
+                    let mut sink = StretchSink::new(rate, &mut dest);
+                    for part in input.chunks(chunk) {
+                        sink.write_samples(part).unwrap();
+                        bound_used |= sink.guaranteed_ahead() > 0;
+                    }
+                    sink.finish().unwrap();
+                }
+                // En audios de menos de un segundo la cota puede no llegar a ser positiva.
+                assert!(
+                    bound_used || input.len() < SAMPLE_RATE,
+                    "rate {rate}, trozos de {chunk}: la cota no llegó a usarse"
+                );
+                assert_eq!(dest.writer, expected, "rate {rate}, trozos de {chunk}");
             }
         }
     }
