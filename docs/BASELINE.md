@@ -21,8 +21,8 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 
 | Campo | Valor |
 |---|---|
-| Versión | `1.5.0` (tag `v1.5.0`, commit `06c55ae`) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `b9200c88e2351606…c6f782` (identifica el build que produjo la foto; reconstruir el mismo tag puede dar otro SHA-256 de ejecutable con el mismo PCM, véase la nota de reproducibilidad de §8) |
+| Versión | `1.6.0` (tag `v1.6.0`) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido en un worktree limpio desde el commit `3f939a3`, cuyo código coincide con el del tag salvo en el número de versión (entre ambos solo cambian documentación y versión); SHA-256 `8c3949d275c687e1…ec7d4a` (identifica el build que produjo la foto; reconstruir el mismo código puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
@@ -43,7 +43,7 @@ Toda medición que pretenda comparabilidad con este baseline cumple:
 6. **Identidad registrada.** Commits, hashes de binario y salida de `--caps`/`--self-test` de cada brazo se anotan junto a los resultados.
 7. **Registro incremental y cierre limpio.** Cada corrida se anota y persiste al terminarla; una tanda interrumpida se reanuda desde sus corridas persistidas o se repite entera, nunca se completa mezclando tandas. Al cerrar, el scratchpad de medición y el registro de su worktree se eliminan (`git worktree remove`).
 
-Definiciones de tiempo: **pared** es el tiempo de la petición completa en el servidor persistente; **duración entregada** son las muestras PCM devueltas / 24000; **RTF** es pared / duración entregada; **TTFA** es el instante del primer chunk no vacío en streaming; un **stall** es un hueco entre chunks que supera en más de 200 ms la duración de audio del chunk anterior. La pared, el TTFA y los huecos se miden en el cliente (desde el envío de la petición: cuerpo completo o terminador para la pared, y el instante de llegada de cada chunk para TTFA y huecos), no con los tiempos internos del motor: el TTFA interno se marca antes de la etapa de estirado y no coincide con el primero que ve el cliente.
+Definiciones de tiempo: **pared** es el tiempo de la petición completa en el servidor persistente; **duración entregada** son las muestras PCM devueltas / 24000; **RTF** es pared / duración entregada; **TTFA** es el instante del primer chunk no vacío en streaming; el **inicio sin cortes** es el máximo, sobre los fragmentos recibidos, de `llegada_i − audio entregado antes de i` (en segundos de audio): el primer instante en que el cliente puede empezar a reproducir sin quedarse nunca sin audio, que el TTFA subestima cuando el primer envío trae muy poco audio; un **stall** es un hueco entre chunks que supera en más de 200 ms la duración de audio del chunk anterior. La pared, el TTFA y los huecos se miden en el cliente (desde el envío de la petición: cuerpo completo o terminador para la pared, y el instante de llegada de cada chunk para TTFA y huecos), no con los tiempos internos del motor: el TTFA interno se marca en la primera escritura del estirado a su destino, y el destino aún puede retener muestras para la rampa de salida, así que no coincide con el primero que ve el cliente. El inicio sin cortes se mide igual, en el cliente.
 
 ## 4. Corpus de evaluación
 
@@ -73,6 +73,7 @@ Sin umbrales de magnitud predefinidos: una mejora consistente cuenta aunque sea 
 | Duración entregada (s) | Muestras PCM / 24000 | Contexto (verdes: más corto no es mejor por sí mismo) |
 | RTF Buffer / stream | Pared / duración entregada, por modo | Menor |
 | TTFA (ms) | Instante en el cliente del primer chunk no vacío desde el envío (§3) | Menor |
+| Inicio sin cortes (ms) | Máximo, sobre los fragmentos, de `llegada_i − audio entregado antes de i`, medido en el cliente (§3) | Menor |
 | Hueco máximo / stalls | Hueco máximo entre chunks; stalls según §3 | Menor |
 | Frames generados | Frames que cuenta el motor (`Generados N frames` en el log de CLI) | Menor = menos cómputo |
 
@@ -148,49 +149,49 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
 9. Reportar con la plantilla del §8, declarando la atribución a nivel de producto completo (comparar baselines publicados no es una ablación por piezas) y cualquier regresión consistente, aunque sea pequeña.
 
-## 8. Foto del baseline vigente (v1.5.0)
+## 8. Foto del baseline vigente (v1.6.0)
 
-Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los hashes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
+Medición: comparación con el protocolo de §7 contra la v1.5.0, con los binarios de ambos brazos construidos en worktrees limpios (la v1.5.0 desde su tag) y la puerta de determinismo superada en los seis textos con los hashes de cada versión. En el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, diez bloques de servidor persistente en orden ABBA (cinco por brazo, con un calentamiento descartado por bloque), una corrida por texto y modo en cada bloque alternando el orden Buffer/Stream, y pared, TTFA, inicio sin cortes y huecos medidos en el cliente. Las tablas siguientes son las medianas de la 1.6.0; los datos crudos por repetición no forman parte del árbol canónico. La justificación de la voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
-Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR publicado en §8.2 se midió con Parakeet vía AI Voice-Interconnector (§5.5). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
+Frente a la v1.5.0 (Δ pareados por texto, §6), la 1.6.0 adelanta el inicio sin cortes en los seis textos, de 94 a 196 ms (mediana −170 ms), y el TTFA en cinco de seis. La pared no cambia de forma consistente en streaming (tres de seis a favor) y en Buffer baja en cinco de seis, con una mediana de −0,03 s. Hay una **regresión consistente en el hueco máximo entre chunks**: sube en los seis textos, de 3 a 57 ms (mediana +8 ms), porque el primer envío sale antes y con menos audio. Hubo un stall en 30 corridas (`en-corta`): un hueco que siguió a un envío de menos de 114 ms de audio. Ninguno de los dos afecta a quien empieza a reproducir en el inicio sin cortes, porque desde ese instante el audio nunca se agota. En calidad, con las semillas 4 y 7 no hay mejora ni regresión consistente que se repita con ambas: con la semilla 7, HNR, jitter local y shimmer empeoran en cuatro de seis textos por magnitudes mínimas (medianas −0,005 dB, +0,002 y +0,008 puntos), y con la semilla 4 no ocurre. Cola, pico y RMS no cambian. En ASR, la semilla 4 da la misma transcripción en ambos brazos y la semilla 7 da un error menos en la 1.6.0.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
-| Texto | Modo | Pared (s) | Duración (s) | Frames generados | RTF | TTFA (ms) |
-|---|---|---|---|---|---|---|
-| `en-corta` | Buffer | 1,96 | 3,14 | 32 | 0,625 | — |
-| `en-corta` | Stream | 1,96 | 3,14 | 32 | 0,625 | 648 |
-| `en-intermedia` | Buffer | 4,65 | 8,19 | 85 | 0,568 | — |
-| `en-intermedia` | Stream | 4,68 | 8,19 | 85 | 0,571 | 1029 |
-| `en-larga` | Buffer | 6,71 | 12,42 | 127 | 0,540 | — |
-| `en-larga` | Stream | 6,81 | 12,42 | 127 | 0,549 | 1072 |
-| `es-corta` | Buffer | 2,13 | 3,18 | 36 | 0,670 | — |
-| `es-corta` | Stream | 2,14 | 3,18 | 36 | 0,675 | 1020 |
-| `es-intermedia` | Buffer | 4,61 | 8,23 | 85 | 0,560 | — |
-| `es-intermedia` | Stream | 4,59 | 8,23 | 85 | 0,557 | 828 |
-| `es-larga` | Buffer | 7,52 | 14,55 | 145 | 0,517 | — |
-| `es-larga` | Stream | 7,49 | 14,55 | 145 | 0,515 | 821 |
+| Texto | Modo | Pared (s) | Duración (s) | Frames generados | RTF | TTFA (ms) | Inicio sin cortes (ms) |
+|---|---|---|---|---|---|---|---|
+| `en-corta` | Buffer | 1,82 | 3,14 | 32 | 0,581 | — | — |
+| `en-corta` | Stream | 1,83 | 3,14 | 32 | 0,584 | 331 | 519 |
+| `en-intermedia` | Buffer | 4,35 | 8,19 | 85 | 0,531 | — | — |
+| `en-intermedia` | Stream | 4,38 | 8,19 | 85 | 0,535 | 760 | 764 |
+| `en-larga` | Buffer | 6,43 | 12,42 | 127 | 0,518 | — | — |
+| `en-larga` | Stream | 6,34 | 12,42 | 127 | 0,511 | 782 | 782 |
+| `es-corta` | Buffer | 2,00 | 3,18 | 36 | 0,628 | — | — |
+| `es-corta` | Stream | 2,02 | 3,18 | 36 | 0,635 | 776 | 776 |
+| `es-intermedia` | Buffer | 4,34 | 8,23 | 85 | 0,527 | — | — |
+| `es-intermedia` | Stream | 4,31 | 8,23 | 85 | 0,524 | 773 | 773 |
+| `es-larga` | Buffer | 7,08 | 14,55 | 145 | 0,487 | — | — |
+| `es-larga` | Stream | 7,08 | 14,55 | 145 | 0,486 | 773 | 773 |
 
-Stalls en streaming: ninguno en 30 corridas; huecos máximos entre chunks entre 232 y 462 ms según texto. Los frames generados son únicos por síntesis (la generación es idéntica en ambos modos) y se contaron sobre el mismo binario del tag con los hashes de PCM verificados.
+Stalls en streaming: uno en 30 corridas (`en-corta`). Huecos máximos entre chunks entre 204 y 438 ms según texto (medianas). Los frames generados son únicos por síntesis (la generación es idéntica en ambos modos) y se contaron sobre el mismo binario con los hashes de PCM verificados.
 
 ### 8.2 Calidad de la voz actual (por texto)
 
 Esta tabla publica el núcleo decisional del catálogo (§5); el resto de métricas del catálogo se mide cuando una comparación lo necesita.
 
-| Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Intensidad media ± desv. (dB) | Fry (%) | Cola (dB) |
-|---|---|---|---|---|---|---|---|
-| `en-corta` | 14,77 | 1,559 | 0,640 | 5,79 | 70,1 ± 6,9 | 2,1 | −4,85 |
-| `en-intermedia` | 16,46 | 1,448 | 0,649 | 5,73 | 68,8 ± 6,0 | 0,7 | −2,82 |
-| `en-larga` | 15,57 | 1,593 | 0,715 | 5,99 | 70,3 ± 5,9 | 0,2 | −8,09 |
-| `es-corta` | 15,72 | 1,395 | 0,633 | 6,46 | 70,4 ± 7,3 | 1,6 | −2,50 |
-| `es-intermedia` | 15,58 | 1,262 | 0,561 | 6,28 | 71,0 ± 5,0 | 0,5 | −0,12 |
-| `es-larga` | 17,79 | 1,303 | 0,563 | 5,94 | 71,2 ± 5,4 | 0,2 | −1,05 |
+| Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Fry (%) | Cola (dB) |
+|---|---|---|---|---|---|---|
+| `en-corta` | 14,79 | 1,560 | 0,638 | 5,79 | 2,1 | −4,85 |
+| `en-intermedia` | 16,46 | 1,446 | 0,649 | 5,71 | 0,7 | −2,82 |
+| `en-larga` | 15,55 | 1,577 | 0,684 | 6,06 | 0,2 | −8,09 |
+| `es-corta` | 15,69 | 1,395 | 0,632 | 6,42 | 1,6 | −2,50 |
+| `es-intermedia` | 15,59 | 1,293 | 0,580 | 6,35 | 0,5 | −0,12 |
+| `es-larga` | 17,88 | 1,277 | 0,561 | 5,99 | 0,0 | −1,05 |
 
-La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, el silencio digital entra en la media como valores de −300 dB.
+La intensidad y los formantes no se publican en esta foto, porque la cadena de análisis no reprodujo sus valores de la v1.5.0 con la definición operativa de §5.2–§5.3. El resto de métricas sí se reprodujo. Entre brazos, con una misma cadena, la intensidad media cambia como mucho 0,03 dB con la semilla 4.
 
-Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medianas F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
+Identidad en español contra la grabación de referencia (distancia de contorno de tono; desplazamiento firmado de la mediana): `es-corta` mediana F0 179,0 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st; `es-intermedia`, 175,6 Hz, 0,69 st, +0,18 st; `es-larga`, 174,5 Hz, 0,31 st, +0,06 st. En inglés, mediana F0 de 217,2 Hz (`en-corta`), 174,7 Hz (`en-intermedia`) y 192,9 Hz (`en-larga`). La grabación de referencia da mediana F0 173,8 Hz.
 
-Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra.
+Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,068 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector 0.52.0 (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra.
 
 ## 9. Cómo relevar el baseline
 
@@ -214,7 +215,7 @@ Entorno de análisis de métricas: Python con parselmouth y AI Voice-Interconnec
 
 | Métrica | Mejor valor |
 |---|---|
-| Pared, RTF, TTFA, huecos, stalls, frames | Menor |
+| Pared, RTF, TTFA, inicio sin cortes, huecos, stalls, frames | Menor |
 | Duración entregada | Contexto (no es un objetivo) |
 | HNR | Mayor |
 | Jitter local, jitter rap, shimmer, vocal fry | Menor |
