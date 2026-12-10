@@ -1,0 +1,215 @@
+# Baseline de rendimiento y calidad
+
+Este documento define qué es un baseline en este proyecto, cómo se mide y cómo se comparan dos baselines entre sí. Es la única fuente canónica para esas tres preguntas: el rendimiento por plataforma vigente vive aquí (no en los ADR), y el protocolo de medición de rendimiento que detalla el plan de verificación ([`VERIFICATION_PLAN.md`](VERIFICATION_PLAN.md) §4) se interpreta con las definiciones de este documento.
+
+---
+
+## 1. Qué es un baseline
+
+Un **baseline** es un conjunto congelado e identificable formado por:
+
+- una versión publicada (tag) y su commit;
+- el binario construido desde ese commit, con su SHA-256;
+- el modelo, la voz incorporada (x-vector y compensación) y los parámetros por defecto;
+- el corpus de evaluación;
+- las tablas de hashes de referencia del contrato numérico ([`NUMERIC_CONTRACT.md`](NUMERIC_CONTRACT.md));
+- el entorno de medición (equipo, hilos, ruta de kernels, OpenBLAS) declarado en el manifiesto.
+
+Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** en el equipo de referencia. Un commit sin publicar, una candidata de laboratorio y una rama de trabajo no son baselines: son candidatas que se miden contra el baseline vigente.
+
+## 2. Manifiesto del baseline vigente
+
+| Campo | Valor |
+|---|---|
+| Versión | `1.5.0` (tag `v1.5.0`, commit `06c55ae`) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `bde548471edefc8d…adeb33` |
+| Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
+| Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
+| Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
+| Hilos y kernels | `-j 4`; ruta automática (`avx2` en el equipo de referencia); OpenBLAS propio estático 0.3.34 previsto en `OPENBLAS_LIB_DIR` |
+| Equipo de referencia | Windows x86_64, Ryzen 7 5825U (8 núcleos físicos, afinidad habitual del runtime), sin carga ajena |
+| Corpus de evaluación | El definido en §4 |
+| Hashes de audio de referencia | Tabla «Audio de referencia (x86-64)» de `NUMERIC_CONTRACT.md` (los de esta versión) |
+
+## 3. Entorno y controles de medición
+
+Toda medición que pretenda comparabilidad con este baseline cumple:
+
+1. **Secuencial y sin carga ajena.** Nunca dos procesos con el modelo a la vez: los hilos de BLAS son globales al proceso y las síntesis concurrentes divergen. Nada de compilaciones ni otras cargas durante la tanda.
+2. **Servidor persistente por brazo.** La carga del modelo (~0,6 s) queda fuera de los tiempos medidos; se descarta un calentamiento por arranque.
+3. **Parámetros fijados e idénticos en ambos brazos:** `-j 4`, semilla 4, temperatura 0,45 (o la de defecto vigente, declarada), idioma por texto y ritmo de petición 1.0. Todo lo demás queda como defecto de cada versión: eso es lo que define a un baseline «tal cual se publicó».
+4. **Intercalado ABBA.** Las repeticiones alternan el orden entre brazos para que la deriva térmica no favorezca a ninguno; se reportan medianas, nunca la mejor corrida.
+5. **Puerta de determinismo.** Antes de medir, la misma petición dos veces en cada brazo debe dar el mismo hash de PCM (sin cabecera de 44 B, 16 primeros hex del SHA-256, como define `pcm_hash` en `scripts/ci-common.sh`). Si no coincide, no se mide nada.
+6. **Identidad registrada.** Commits, hashes de binario y salida de `--caps`/`--self-test` de cada brazo se anotan junto a los resultados.
+
+Definiciones de tiempo: **pared** es el tiempo de la petición completa en el servidor persistente; **duración entregada** son las muestras PCM devueltas / 24000; **RTF** es pared / duración entregada; **TTFA** es el instante del primer chunk no vacío en streaming; un **stall** es un hueco entre chunks que supera en más de 200 ms la duración de audio del chunk anterior.
+
+## 4. Corpus de evaluación
+
+Ocho textos cerrados. Las cuatro frases de referencia se comparan contra la tabla publicada del contrato numérico; la trilogía de laboratorio aporta variedad de pausas y duraciones; el texto de holdout no se usa para ajustar candidatas y solo confirma.
+
+| ID | Idioma | Origen |
+|---|---|---|
+| `en-corta-ref` | English | Frase corta de la tabla de referencia |
+| `en-larga-ref` | English | Frase larga de la tabla de referencia |
+| `es-corta-ref` | Spanish | Frase corta de la tabla de referencia |
+| `es-larga-ref` | Spanish | Frase larga de la tabla de referencia |
+| `es-corta-lab` | Spanish | Trilogía de laboratorio («esta es la voz incorporada…») |
+| `es-C-lab` | Spanish | Trilogía de laboratorio (texto C, sin punto final) |
+| `es-larga-lab` | Spanish | Trilogía de laboratorio (frase larga de aceptación) |
+| `es-medio-holdout` | Spanish | Holdout, no usado para ajustar |
+
+Los textos literales son los de la tabla de referencia del contrato numérico para las cuatro primeras filas y, para la trilogía, los definidos por el laboratorio de tempo (frase corta de la voz incorporada, texto C del viajero y la larga de las bibliotecas); el holdout es el texto del faro usado como confirmación en la búsqueda de tempo. Las repeticiones de velocidad usan el subconjunto de referencia (las 4 primeras); la calidad se mide una vez por texto gracias al determinismo.
+
+## 5. Catálogo de métricas programáticas
+
+Sin umbrales de magnitud predefinidos: una mejora consistente cuenta aunque sea pequeña, y una regresión consistente también. «Consistente» se define en §6.
+
+### 5.1 Velocidad y entrega
+
+| Métrica | Definición | Mejor |
+|---|---|---|
+| Pared Buffer (s) | Tiempo de `POST /v1/tts` en servidor persistente | Menor |
+| Pared stream (s) | Tiempo hasta el terminador de `POST /v1/tts/stream` | Menor |
+| Duración entregada (s) | Muestras PCM / 24000 | Contexto (verdes: más corto no es mejor por sí mismo) |
+| RTF Buffer / stream | Pared / duración entregada, por modo | Menor |
+| TTFA (ms) | Instante del primer chunk no vacío | Menor |
+| Hueco máximo / stalls | Hueco máximo entre chunks; stalls según §3 | Menor |
+| Frames generados | Frames que cuenta el motor (`Generados N frames` en el log de CLI) | Menor = menos cómputo |
+
+### 5.2 Limpieza automática (Praat vía parselmouth)
+
+Los parámetros son los del pipeline canónico del laboratorio, reutilizados sin alterar entre comparaciones:
+
+| Métrica | Definición operativa | Mejor |
+|---|---|---|
+| HNR (dB) | `to_harmonicity(time_step=0.01)`; media solo de frames con harmonicidad > −10 dB | Mayor |
+| Jitter local / rap (%) | `To PointProcess (periodic, cc)` con pitch 75–400 Hz; `Get jitter (local|rap)` con argumentos `0, 0, 0.0001, 0.02, 1.3`; en % | Menor |
+| Shimmer local (%) | `Get shimmer (local)` con Sound + PointProcess, argumentos `0, 0, 0.0001, 0.02, 1.3, 1.3`; en % | Menor |
+| Intensidad (dB) | `to_intensity(time_step=0.01)`: media y desviación | Contexto |
+
+Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=400)`; frames sonoros son los de frecuencia > 0.
+
+### 5.3 Tono e identidad tímbrica
+
+| Métrica | Definición operativa | Mejor |
+|---|---|---|
+| Distancia de contorno de tono (st) | Percentiles 10/25/50/75/90 de la F0 sonora; RMS de `12·log2(p_k / p_k^ref)` en semitonos contra la grabación de referencia | Menor |
+| Desplazamiento firmado p50 (st) | `12·log2(p50 / p50^ref)`; el signo distingue voz más baja de más aguda, que la distancia no separa | |Desplazamiento| menor |
+| Mediana y rango de F0 | Mediana de frames sonoros (%) y rango p90−p10 en semitonos frente a la mediana | Distancia menor |
+| Distancia de formantes (%) | Medias F1/F2/F3 voiced (Burg: 5 formantes, 5500 Hz, ventana 0,025 s; solo frames con pitch > 0, F1 > 100 y F2 > 300); RMS de las tres diferencias % contra la grabación de referencia | Menor |
+| Bandas LTAS | Fracción de energía 0–1, 1–3, 3–6 y 6–12 kHz del espectro de potencia | Diagnóstico |
+| Coseno de perfil | Coseno del x-vector clonado contra el de la base y contra el de la voz anterior | Contexto (proxy débil) |
+
+El coseno de perfil es un proxy débil de identidad: el laboratorio previo midió perfiles con coseno 0,9996 frente a la voz de referencia que aun así sonaban distintos. Se reporta, no decide.
+
+### 5.4 Prosodia, cola espectral y vocal fry
+
+| Métrica | Definición operativa | Mejor |
+|---|---|---|
+| Pausas (ms) | Frames RMS 480/240; umbral pico −30 dB; rachas ≥70 ms excluidos los extremos (≤100 ms inicial, >100 ms antes del final); total y detalle | Contexto |
+| `erre_mod` | Envolvente RMS (hop 120) en ventanas de 0,2 s; máximo espectral 15–35 Hz normalizado en el tramo 40–70 % | Diagnóstico |
+| Decaimiento de cola (dB) | `20·log10(RMS últimos 300 ms sonoros / RMS 300 ms previos)`; último sample sonoro sobre el 3 % del pico | Más cercano a 0 |
+| HF/LF de cola | Potencia media 2–6 kHz / 100–2 kHz (Hann) del último tramo de 300 ms | Diagnóstico |
+| Fricativos (bursts) | Frames RMS 480/240 con ZCR > 0,28 y RMS > 2 % del máximo; rachas ≥30 ms; centroide, desviación, asimetría y curtosis del centroide espectral | Diagnóstico |
+| Vocal fry total (%) | Pitch con floor 50 Hz; % de frames sonoros con F0 < 85 Hz | Menor |
+| Vocal fry, decil máximo (%) | El máximo de la métrica anterior por deciles temporales de la serie de F0 | Menor |
+
+La **prosodia percibida** (naturalidad del ritmo y la entonación) no tiene métrica programática fiable en este catálogo: se mide con la escucha de confirmación de §6, y las magnitudes programáticas anteriores solo la aproximan.
+
+### 5.5 Integridad verbal (ASR)
+
+faster-whisper `large-v3-turbo` en CPU int8, `beam_size=5`, `vad_filter=False`, idioma forzado por texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
+
+### 5.6 Nivel y recorte
+
+RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥ 0,999). Las comparaciones de nivel entre versiones deben declarar la ganancia aplicada por cada cadena (la de tempo aplica +3 dB al estirar); las métricas de limpieza de §5.2 son invariantes al nivel.
+
+## 6. Optimización multiobjetivo y frontera de Pareto
+
+**Definiciones.** Una configuración **domina** a otra si mejora al menos una métrica primaria sin regresión consistente en ninguna. Una **mejora consistente** en una métrica es: la mediana del Δ pareado por texto a favor y signo favorable en al menos 3 de 5 textos (mayoría); una **regresión consistente** es el signo contrario con la misma fuerza. **No hay umbrales de magnitud**: ninguna mejora consistente se descarta por pequeña y ninguna regresión consistente se acepta por pequeña sin declararla.
+
+**Clasificación de candidatas** contra la referencia declarada (base actual): *mejora neta sin regresión* (≥1 mejora consistente y ninguna regresión consistente en las primarias), *mixta* (≥1 mejora y ≥1 regresión consistentes) o *sin mejora neta*. La **frontera de Pareto** es el conjunto de candidatas no dominadas por ninguna otra del conjunto explorado; la elección sobre la frontera no la resuelve ninguna métrica: la resuelve el caso de uso declarado y, en última instancia, la escucha.
+
+**Guardas contra el ruido de realización.** La generación es hipersensible al vector de voz: cualquier cambio voltea realizaciones por frase (prosodia, errores de palabra, defectos puntuales). Por eso toda candidata que reclame una mejora debe **validarse en textos reservados** no usados para ajustarla y **con una segunda semilla**; si el signo se invierte fuera del subconjunto de ajuste, era suerte de realización y la mejora no se declara.
+
+**Confirmación humana.** La escucha ciega e igualada en sonoridad, sobre una muestra representativa fijada por el análisis programático, es el criterio final de adopción y se reserva a ese momento: no se evalúa cada combinación de oído. Las métricas guían la búsqueda; el oído decide entre los puntos de la frontera.
+
+## 7. Protocolo de comparación entre baselines
+
+1. Declarar los dos brazos tal cual se publicaron (tag, binario, voz incorporada, parámetros por defecto) y registrar su identidad.
+2. Superar la puerta de determinismo de §3 en ambos brazos.
+3. Generar el corpus de calidad en Buffer (5–8 textos), que por la equivalencia Buffer=Stream sirve para ambos modos.
+4. Medir velocidad por separado: subconjunto de referencia, mínimo 5 pares ABBA por texto y modo (Buffer y stream), servidor persistente y calentamiento descartado.
+5. Medir calidad, identidad, tono y ASR con el catálogo de §5, una generación por texto gracias al determinismo.
+6. Agregar primero la mediana por texto de las repeticiones de velocidad; después, Δ pareados por métrica con conteo de signos entre textos y clasificación Pareto de §6.
+7. Validar la candidata en holdout y segunda semilla antes de declararla.
+8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
+9. Reportar con la plantilla del §8, declarando la atribución a nivel de producto completo (comparar baselines publicados no es una ablación por piezas) y cualquier regresión consistente, aunque sea pequeña.
+
+## 8. Foto del baseline vigente (v1.5.0)
+
+Medición: benchmark pareado v1.4.0 contra v1.5.0 en el equipo de referencia, entorno limpio verificado (sin carga ajena; la primera tanda de velocidad se repitió tras retirar procesos ajenos y difirió ~3 % de mediana), `-j 4`, semilla 4, temperatura 0,45, servidor persistente, 5 pares ABBA en el subconjunto de referencia. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico.
+
+### 8.1 Velocidad y entrega (medianas de 5 pares ABBA)
+
+| Texto | Modo | Pared (s) | Duración (s) | RTF | TTFA (ms) |
+|---|---|---|---|---|---|
+| `en-corta-ref` | Buffer | 1,93 | 3,14 | 0,614 | — |
+| `en-corta-ref` | Stream | 1,96 | 3,14 | 0,623 | 632 |
+| `en-larga-ref` | Buffer | 6,69 | 12,42 | 0,539 | — |
+| `en-larga-ref` | Stream | 6,71 | 12,42 | 0,540 | 1007 |
+| `es-corta-ref` | Buffer | 2,10 | 3,18 | 0,660 | — |
+| `es-corta-ref` | Stream | 2,13 | 3,18 | 0,671 | 1023 |
+| `es-larga-ref` | Buffer | 7,52 | 14,55 | 0,517 | — |
+| `es-larga-ref` | Stream | 7,49 | 14,55 | 0,515 | 826 |
+
+Stalls en streaming: 1 en 20 corridas; huecos máximos entre 247 y 512 ms según texto. Frente a la 1.4.0, la pared mediana bajó un 19 % en Buffer y un 17 % en streaming, y el RTF de la frase larga española pasó de 0,670 a 0,517.
+
+### 8.2 Calidad de la voz actual (por texto)
+
+| Texto | HNR (dB) | Jitter (%) | Shimmer (%) | Fry (%) | Cola (dB) |
+|---|---|---|---|---|---|
+| `en-corta-ref` | 14,77 | 1,559 | 5,79 | 2,1 | −4,24 |
+| `en-larga-ref` | 15,57 | 1,593 | 5,99 | 0,2 | −7,18 |
+| `es-corta-ref` | 15,72 | 1,395 | 6,46 | 1,6 | −6,18 |
+| `es-larga-ref` | 17,79 | 1,303 | 5,94 | 0,2 | −1,04 |
+| `es-corta-lab` | 15,01 | 1,525 | 7,57 | 0,0 | −2,29 |
+| `es-C-lab` | 16,52 | 1,209 | 6,01 | 0,0 | −4,79 |
+| `es-larga-lab` | 16,45 | 1,485 | 6,08 | 0,5 | −5,87 |
+| `es-medio-holdout` | 15,86 | 1,520 | 6,39 | 0,8 | −6,14 |
+
+Sin recorte en ningún WAV (pico máximo 0,763). ASR sobre el corpus: cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra en textos largos («bandwidths», «tolker», «actura»).
+
+### 8.3 Escucha de confirmación
+
+La escucha ciega igualada en sonoridad completada para este baseline: el timbre de la voz anterior (1.4.0) se prefiere de oído (2 de 3 muestras), y ninguna variante de limpieza o compresión medida —cadena completa, dosis suaves, sin DPDFNet, compresión lineal ni interpolación de embedding— superó a esta voz en el conjunto de la escucha. La voz vigente se mantiene porque para el caso de uso principal (traducción e interpretación en tiempo real) la velocidad de generación, entrega y reproducción pesa más que la pérdida de timbre: en la frontera de Pareto de ese uso, esta configuración es el candidato más cercano al óptimo.
+
+## 9. Cómo relevar el baseline
+
+Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación en holdout y segunda semilla y confirmación por escucha de la candidata.
+
+## Anexo A. Reproducción mínima
+
+Construcción de los binarios de medición (en worktrees limpios de cada tag, fuera del árbol principal):
+
+```powershell
+$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
+$env:OPENBLAS_LIB_DIR = "C:/openblas/lib"
+cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
+```
+
+Medición por brazo: servidor persistente (`-j 4 --serve <puerto>`), un calentamiento descartado, y peticiones `POST /v1/tts` / `POST /v1/tts/stream` con `{"text", "language", "seed": 4, "temperature": 0.45}`. La puerta de determinismo exige dos generaciones idénticas en hash de PCM antes de empezar.
+
+## Anexo B. Glosario rápido de direcciones
+
+| Métrica | Mejor valor |
+|---|---|
+| Pared, RTF, TTFA, huecos, stalls, frames | Menor |
+| Duración entregada | Contexto (no es un objetivo) |
+| HNR | Mayor |
+| Jitter, shimmer, vocal fry | Menor |
+| Distancia de tono, |desplazamiento p50|, distancia de formantes | Menor |
+| Cola (dB) | Más cercano a 0 |
+| ASR faltantes/sobrantes | Menor |
+| Coseno de perfil | Contexto (proxy débil) |
