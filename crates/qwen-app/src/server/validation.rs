@@ -10,9 +10,7 @@ use qwen_core::{SamplingParams, SeedChoice};
 use qwen_engine::{SynthesisRequest, DEFAULT_CHUNK_FRAMES, MAX_CHUNK_FRAMES, MIN_CHUNK_FRAMES};
 use serde_json::Value;
 
-use crate::request::{
-    RATE_RANGE, REP_PENALTY_RANGE, TEMPERATURE_RANGE, TOP_P_RANGE, VOLUME_RANGE,
-};
+use crate::request::{RATE_RANGE, REP_PENALTY_RANGE, TEMPERATURE_RANGE, TOP_P_RANGE, VOLUME_RANGE};
 
 pub const MAX_TTS_TEXT: usize = 8192;
 
@@ -207,8 +205,7 @@ impl ValidatedTtsRequest {
         let volume =
             extract_opt_in_range(obj, "volume", &VOLUME_RANGE)?.unwrap_or(req_defaults.volume);
         // `rate` se admite en ambas rutas, acotado al rango compartido.
-        let rate =
-            extract_opt_in_range(obj, "rate", &RATE_RANGE)?.unwrap_or(req_defaults.rate);
+        let rate = extract_opt_in_range(obj, "rate", &RATE_RANGE)?.unwrap_or(req_defaults.rate);
 
         // chunk_frames (acotado a MIN_CHUNK_FRAMES..=MAX_CHUNK_FRAMES; sin valor, DEFAULT_CHUNK_FRAMES)
         let chunk_frames = if is_stream {

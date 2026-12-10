@@ -543,8 +543,7 @@ impl StretchStage {
                 let (next_re, next_im) = (&self.sm_pending[1].0, &self.sm_pending[1].1);
                 (0..513)
                     .map(|i| {
-                        let mn =
-                            (next_re[i] * next_re[i] + next_im[i] * next_im[i]).sqrt();
+                        let mn = (next_re[i] * next_re[i] + next_im[i] * next_im[i]).sqrt();
                         0.35 * self.sm_prev_mag[i] + 0.30 * mag_k[i] + 0.35 * mn
                     })
                     .collect()
@@ -631,9 +630,7 @@ impl StretchStage {
             return None;
         }
         let mean: f32 = (0..n).map(|i| self.input_at(tstart + i)).sum::<f32>() / (n as f32);
-        let seg: Vec<f32> = (0..n)
-            .map(|i| self.input_at(tstart + i) - mean)
-            .collect();
+        let seg: Vec<f32> = (0..n).map(|i| self.input_at(tstart + i) - mean).collect();
         let ac0: f32 = dot4(&seg, &seg);
         if ac0 <= 0.0 {
             return None;
@@ -673,7 +670,10 @@ impl StretchStage {
             && lo_p >= self.in_base as i64
             && hi_p <= total as i64
         {
-            let (l, h) = ((lo_p as usize) - self.in_base, (hi_p as usize) - self.in_base);
+            let (l, h) = (
+                (lo_p as usize) - self.in_base,
+                (hi_p as usize) - self.in_base,
+            );
             let rms = (self.in_buf[l..h]
                 .iter()
                 .map(|&v| (v as f64) * (v as f64))
@@ -757,10 +757,7 @@ impl StretchStage {
                 }
                 scored.push((trans, s));
             }
-            scored.sort_by(|a, b| {
-                b.0.partial_cmp(&a.0)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
             for &(trans, s) in scored.iter().take(BEAM_WIDTH) {
                 let mut np = BeamPath {
                     score: path.score + trans as f64,
@@ -820,7 +817,8 @@ impl StretchStage {
         self.oy = next_oy;
         self.added = true;
         self.commits += 1;
-        self.beam.retain(|p| p.pending.front().copied() == Some(start0));
+        self.beam
+            .retain(|p| p.pending.front().copied() == Some(start0));
         for path in &mut self.beam {
             path.pending.pop_front();
         }
@@ -1111,12 +1109,20 @@ pub struct StretchSink<'a> {
 
 impl<'a> StretchSink<'a> {
     pub fn new(rate: f32, dest: &'a mut (dyn AudioSink + Send)) -> Self {
-        let effective = if (rate - 1.0).abs() <= 1e-4 { 1.0 } else { rate };
+        let effective = if (rate - 1.0).abs() <= 1e-4 {
+            1.0
+        } else {
+            rate
+        };
         // Doble pasada: la primera estira siempre a 0,75 (el solape promedia el ruido del
         // vocoder) con el warp de pausas activo; la segunda ajusta al ritmo efectivo. El
         // producto de ambas tasas es el ritmo efectivo, así que la duración no cambia.
         let first = if effective == 1.0 { 1.0 } else { 0.75 };
-        let second = if effective == 1.0 { 1.0 } else { effective / 0.75 };
+        let second = if effective == 1.0 {
+            1.0
+        } else {
+            effective / 0.75
+        };
         let mut stage = StretchStage::new(first);
         stage.pause_warp = effective != 1.0;
         Self {
@@ -1420,7 +1426,10 @@ mod tests {
 
     /// Cruces por cero por muestra: proporcional a la frecuencia de una senoide.
     fn zero_crossing_rate(x: &[f32]) -> f64 {
-        let n = x.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+        let n = x
+            .windows(2)
+            .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
+            .count();
         n as f64 / x.len() as f64
     }
 
@@ -1469,12 +1478,18 @@ mod tests {
             // Se excluye una ventana en cada extremo, donde el solapamiento está incompleto.
             let middle = &out[1024..out.len() - 1024];
             let ratio = zero_crossing_rate(middle) / rate_zc;
-            assert!((ratio - 1.0).abs() < 0.01, "rate {rate}: la frecuencia cambió en {ratio}");
+            assert!(
+                (ratio - 1.0).abs() < 0.01,
+                "rate {rate}: la frecuencia cambió en {ratio}"
+            );
             // La suma solapada normalizada es una media ponderada de muestras de la entrada.
             let peak = out.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
             // El promedio de magnitudes puede sobrepasar el pico de entrada en una fracción
             // mínima (medido ≤ 0,01 %): se admite ese margen, no un crecimiento de nivel.
-            assert!(peak.is_finite() && peak <= 0.5 * 1.001, "rate {rate}: pico {peak}");
+            assert!(
+                peak.is_finite() && peak <= 0.5 * 1.001,
+                "rate {rate}: pico {peak}"
+            );
         }
     }
 
@@ -1506,7 +1521,10 @@ mod tests {
         // paso 4, que exige 2656 (centro 1536 + 96 + 1024, cerradas con 3840 de entrada).
         let input = sine_220(1);
         let mut stage = StretchStage::new(0.75);
-        assert!(stage.push(&input[..1023]).is_empty(), "sin ventana completa no emite");
+        assert!(
+            stage.push(&input[..1023]).is_empty(),
+            "sin ventana completa no emite"
+        );
         assert!(
             stage.push(&input[1023..2047]).is_empty(),
             "aún no hay 1024 muestras suavizadas que cierren la primera ventana"
@@ -1550,7 +1568,9 @@ mod tests {
         for i in 0..12000 {
             let t = i as f32 / 12000.0;
             let amp = 0.5 * (1.0 - 0.9 * t);
-            input.push(amp * (2.0 * std::f32::consts::PI * 180.0 * (36000 + i) as f32 / sr as f32).sin());
+            input.push(
+                amp * (2.0 * std::f32::consts::PI * 180.0 * (36000 + i) as f32 / sr as f32).sin(),
+            );
         }
         input.extend(vec![0.0f32; 2400]);
         let rms = |v: &[f32]| -> f64 {
@@ -1564,24 +1584,34 @@ mod tests {
                 out.extend(stage.push(part));
             }
             out.extend(stage.finish());
-            assert_eq!(out, expected, "troceado de {chunk} con compensación de cola");
+            assert_eq!(
+                out, expected,
+                "troceado de {chunk} con compensación de cola"
+            );
         }
         // Segmento de entrada [45000, 48000] (decaimiento avanzado) -> salida
         // [60000, 64000] a ritmo 0,75: debe salir claramente por encima de su nivel.
         let tail = rms(&expected[60000..64000]);
         let in_tail = rms(&input[45000..48000]);
-        assert!(tail > 1.3 * in_tail, "cola compensada {tail} frente a entrada {in_tail}");
+        assert!(
+            tail > 1.3 * in_tail,
+            "cola compensada {tail} frente a entrada {in_tail}"
+        );
 
         // Final sostenido (sin decaimiento): no se aplica ganancia de cola.
         let mut sustained = Vec::new();
         for i in 0..48000 {
-            sustained.push(0.5f32 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / sr as f32).sin());
+            sustained
+                .push(0.5f32 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / sr as f32).sin());
         }
         sustained.extend(vec![0.0f32; 2400]);
         let out2 = time_stretch(&sustained, 0.75);
         let tail2 = rms(&out2[out2.len() - 9600 - 4800..out2.len() - 9600]);
         let in2 = rms(&sustained[36000..38400]);
-        assert!(tail2 < 1.15 * in2, "final sostenido sin ganancia: {tail2} frente a {in2}");
+        assert!(
+            tail2 < 1.15 * in2,
+            "final sostenido sin ganancia: {tail2} frente a {in2}"
+        );
     }
 
     #[test]
@@ -1590,7 +1620,9 @@ mod tests {
         // redimensionada, y en torno a ella el haz con retardo y la cola final deben dar
         // por trozos exactamente lo mismo que por lotes.
         let full = sine_220(1);
-        for len in [16usize, 17, 100, 511, 512, 513, 1023, 1024, 1025, 1536, 2048, 5000] {
+        for len in [
+            16usize, 17, 100, 511, 512, 513, 1023, 1024, 1025, 1536, 2048, 5000,
+        ] {
             let input = &full[..len];
             for rate in [0.75f32, 2.0] {
                 let expected = time_stretch(input, rate);
@@ -1619,9 +1651,7 @@ mod tests {
                 let ruido = (seed >> 8) as f32 / 16_777_216.0 - 0.5;
                 let t = i as f32 / SAMPLE_RATE as f32;
                 let envolvente = 0.4 + 0.3 * (2.0 * std::f32::consts::PI * 0.7 * t).sin();
-                envolvente
-                    * (0.4 * (2.0 * std::f32::consts::PI * 330.0 * t).sin()
-                        + 0.3 * ruido)
+                envolvente * (0.4 * (2.0 * std::f32::consts::PI * 330.0 * t).sin() + 0.3 * ruido)
             })
             .collect();
         for rate in [1.0f32, 0.0, f32::NAN] {
@@ -1716,7 +1746,11 @@ mod tests {
         let mut stage = StretchStage::new(0.5);
         let mut out = stage.push(input);
         out.extend(stage.finish());
-        assert_eq!(out, time_stretch(input, 0.5), "con menos de una ventana rige la geometría por lotes");
+        assert_eq!(
+            out,
+            time_stretch(input, 0.5),
+            "con menos de una ventana rige la geometría por lotes"
+        );
     }
 
     /// Medición manual de tiempos de la etapa de estirado a dos factores: se ejecuta a mano con
@@ -1844,7 +1878,10 @@ mod tests {
     fn stream_edge_ramp_holds_back_only_the_fade_out() {
         let mut sink = EdgeRampSink::new(Vec::<u8>::new());
         sink.write_samples(&vec![0.5f32; 1000]).unwrap();
-        assert!(sink.writer.is_empty(), "con menos de 80 ms no se emite nada");
+        assert!(
+            sink.writer.is_empty(),
+            "con menos de 80 ms no se emite nada"
+        );
         sink.write_samples(&vec![0.5f32; 2840]).unwrap();
         let out = &sink.writer;
         // 3 840 muestras recibidas (2 frames): se emiten todas salvo las 960 de la rampa de salida.

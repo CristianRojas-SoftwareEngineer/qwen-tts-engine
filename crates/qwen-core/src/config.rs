@@ -166,7 +166,9 @@ struct RawCpConfig {
 
 /// Error de validación con el prefijo común de los modelos no soportados.
 fn unsupported(detail: String) -> CoreError {
-    CoreError::InvalidConfig(format!("Este motor solo carga Qwen3-TTS 0.6B Base: {detail}"))
+    CoreError::InvalidConfig(format!(
+        "Este motor solo carga Qwen3-TTS 0.6B Base: {detail}"
+    ))
 }
 
 /// Comprueba que `config.json` describe exactamente el Qwen3-TTS 0.6B Base que carga el motor.

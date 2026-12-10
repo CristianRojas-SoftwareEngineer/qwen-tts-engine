@@ -12,9 +12,7 @@ use qwen_engine::{
     DEFAULT_CHUNK_FRAMES, DEFAULT_COMPOSE_PAUSE_S, MAX_CHUNK_FRAMES, MIN_CHUNK_FRAMES,
 };
 
-use crate::request::{
-    RATE_RANGE, REP_PENALTY_RANGE, TEMPERATURE_RANGE, TOP_P_RANGE, VOLUME_RANGE,
-};
+use crate::request::{RATE_RANGE, REP_PENALTY_RANGE, TEMPERATURE_RANGE, TOP_P_RANGE, VOLUME_RANGE};
 
 /// Qué hace el proceso, resuelto una sola vez al parsear (ver [`CliMode::resolve`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -153,7 +151,9 @@ pub fn print_usage(prog: &str) {
     eprintln!("  -t, --text <string>        Texto a sintetizar");
     eprintln!("  -o, --output <path>        Archivo WAV de salida (por defecto: output.wav)");
     eprintln!("  -l, --language <name>      Idioma (por defecto: el de la voz; si no, Spanish)");
-    eprintln!("  -T, --temperature <float>  Temperatura de muestreo (por defecto: {DEFAULT_TEMPERATURE})");
+    eprintln!(
+        "  -T, --temperature <float>  Temperatura de muestreo (por defecto: {DEFAULT_TEMPERATURE})"
+    );
     eprintln!("  -k, --top-k <int>          Candidatos más probables entre los que se muestrea (por defecto: 50)");
     eprintln!("  -p, --top-p <float>        Probabilidad acumulada máxima de esos candidatos (por defecto: 1.0)");
     eprintln!("  -r, --rep-penalty <float>  Penalización por repetición (por defecto: 1.05)");
@@ -179,7 +179,9 @@ pub fn print_usage(prog: &str) {
     eprintln!("  --watch-stdin              Termina de inmediato cuando stdin llega a EOF");
     eprintln!("  -S, --silent               Suprime los logs de stderr");
     eprintln!("  --caps                     Imprime las capacidades de CPU/SIMD/BLAS y termina");
-    eprintln!("  --self-test                Ejecuta la autoprueba numérica de los kernels y termina");
+    eprintln!(
+        "  --self-test                Ejecuta la autoprueba numérica de los kernels y termina"
+    );
     eprintln!("  -h, --help                 Muestra esta ayuda y termina");
 }
 
@@ -310,8 +312,14 @@ pub fn parse_cli(args: &[String]) -> Result<ParseOutcome, String> {
                 out.top_p = take_bounded_f32(args, &mut i, inline_val, flag, "top-p", TOP_P_RANGE)?;
             }
             "-r" | "--rep-penalty" => {
-                out.rep_penalty =
-                    take_bounded_f32(args, &mut i, inline_val, flag, "rep-penalty", REP_PENALTY_RANGE)?;
+                out.rep_penalty = take_bounded_f32(
+                    args,
+                    &mut i,
+                    inline_val,
+                    flag,
+                    "rep-penalty",
+                    REP_PENALTY_RANGE,
+                )?;
             }
             "-j" | "--threads" => {
                 let n = take_usize(args, &mut i, inline_val, flag, "threads")?;
@@ -347,7 +355,8 @@ pub fn parse_cli(args: &[String]) -> Result<ParseOutcome, String> {
                 out.stream_chunk = take_usize(args, &mut i, inline_val, flag, "stream-chunk")?;
             }
             "--volume" => {
-                out.volume = take_bounded_f32(args, &mut i, inline_val, flag, "volume", VOLUME_RANGE)?;
+                out.volume =
+                    take_bounded_f32(args, &mut i, inline_val, flag, "volume", VOLUME_RANGE)?;
             }
             "--rate" => {
                 out.rate = take_bounded_f32(args, &mut i, inline_val, flag, "rate", RATE_RANGE)?;
@@ -466,7 +475,14 @@ mod tests {
             CliMode::CreateVoice
         );
         assert_eq!(
-            mode_of(&["--ref-audio", "a.wav", "--save-voice", "v.qvoice", "-t", "x"]),
+            mode_of(&[
+                "--ref-audio",
+                "a.wav",
+                "--save-voice",
+                "v.qvoice",
+                "-t",
+                "x"
+            ]),
             CliMode::Synthesize
         );
         assert_eq!(
@@ -542,12 +558,7 @@ mod tests {
         // Combinaciones válidas.
         assert_eq!(voice_flags_result(&["--ref-audio", "a.wav"]), Ok(()));
         assert_eq!(
-            voice_flags_result(&[
-                "--ref-audio",
-                "a.wav",
-                "--save-voice",
-                "v.qvoice"
-            ]),
+            voice_flags_result(&["--ref-audio", "a.wav", "--save-voice", "v.qvoice"]),
             Ok(())
         );
         assert_eq!(

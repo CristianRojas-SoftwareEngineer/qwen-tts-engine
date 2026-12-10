@@ -65,7 +65,10 @@ impl CpuCaps {
         let _ = writeln!(s, "Capacidades de qwen-tts-engine en tiempo de ejecución:");
         let _ = writeln!(s, "  arquitectura:     {}", self.arch);
         if choice == KernelChoice::Scalar {
-            let _ = writeln!(s, "  kernels:          scalar (forzado por QWEN_KERNELS=scalar)");
+            let _ = writeln!(
+                s,
+                "  kernels:          scalar (forzado por QWEN_KERNELS=scalar)"
+            );
         } else {
             let _ = writeln!(s, "  kernels:          {kernels}");
         }
@@ -110,8 +113,12 @@ impl CpuCaps {
 
         if self.arch == "x86-64" {
             let mut feats = Vec::new();
-            if self.avx2 { feats.push("avx2"); }
-            if self.fma { feats.push("fma"); }
+            if self.avx2 {
+                feats.push("avx2");
+            }
+            if self.fma {
+                feats.push("fma");
+            }
             let _ = writeln!(s, "  runtime cpu:      {}", feats.join(" "));
             let _ = writeln!(
                 s,

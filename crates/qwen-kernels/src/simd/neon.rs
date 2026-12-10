@@ -177,7 +177,15 @@ macro_rules! q4_0_int8_kernels {
                 o += 2;
             }
             if o < out_dim {
-                q4_0_rows1(y.add(o), qx, sx, w.add(o * nb), nb, &sumq[..nb], out_dim - o);
+                q4_0_rows1(
+                    y.add(o),
+                    qx,
+                    sx,
+                    w.add(o * nb),
+                    nb,
+                    &sumq[..nb],
+                    out_dim - o,
+                );
             }
         }
 
@@ -433,12 +441,18 @@ macro_rules! q4_0_int8_kernels {
 
 /// Variante con `SDOT`. Solo puede usarse si la CPU tiene `dotprod`.
 pub(crate) mod sdot {
-    q4_0_int8_kernels!(#[target_feature(enable = "dotprod")] dot4_sdot);
+    q4_0_int8_kernels!(
+        #[target_feature(enable = "dotprod")]
+        dot4_sdot
+    );
 }
 
 /// Variante con multiplicación ampliada, para cualquier CPU aarch64.
 pub(crate) mod widen {
-    q4_0_int8_kernels!(#[target_feature(enable = "neon")] dot4_widen);
+    q4_0_int8_kernels!(
+        #[target_feature(enable = "neon")]
+        dot4_widen
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -569,7 +583,13 @@ unsafe fn sum_sq(p: *const f32, n: usize) -> (f32, usize) {
 
 /// `out = (x · inv_rms) · w` por pasos de 16 desde 0 (como AVX2); devuelve dónde empieza el resto.
 #[inline]
-unsafe fn scale_by_weight(out: *mut f32, x: *const f32, w: *const f32, inv_rms: f32, n: usize) -> usize {
+unsafe fn scale_by_weight(
+    out: *mut f32,
+    x: *const f32,
+    w: *const f32,
+    inv_rms: f32,
+    n: usize,
+) -> usize {
     let vinv = F8::splat(inv_rms);
     let mut i = 0usize;
     while i + 15 < n {
@@ -582,7 +602,14 @@ unsafe fn scale_by_weight(out: *mut f32, x: *const f32, w: *const f32, inv_rms: 
     i
 }
 
-pub(crate) fn rms_norm(out: &mut [f32], x: &[f32], weight: &[f32], seq: usize, dim: usize, eps: f32) {
+pub(crate) fn rms_norm(
+    out: &mut [f32],
+    x: &[f32],
+    weight: &[f32],
+    seq: usize,
+    dim: usize,
+    eps: f32,
+) {
     unsafe {
         let wp = weight.as_ptr();
         for s in 0..seq {
@@ -613,7 +640,12 @@ pub(crate) fn rms_norm_residual(
     eps: f32,
 ) {
     unsafe {
-        let (xp, rp, wp, op) = (x.as_mut_ptr(), residual.as_ptr(), weight.as_ptr(), out.as_mut_ptr());
+        let (xp, rp, wp, op) = (
+            x.as_mut_ptr(),
+            residual.as_ptr(),
+            weight.as_ptr(),
+            out.as_mut_ptr(),
+        );
         let (mut s0, mut s1) = (F8::zero(), F8::zero());
         let mut i = 0usize;
         while i + 15 < dim {
@@ -675,7 +707,12 @@ pub(crate) fn rms_norm_per_head(
 /// Producto de dos filas BF16 por `x` (cuatro acumuladores de 8 carriles cada una), en el orden de
 /// `bf16_matvec_slice` de AVX2.
 #[inline]
-unsafe fn bf16_dot_2rows(w0: *const u16, w1: *const u16, xp: *const f32, in_dim: usize) -> (f32, f32) {
+unsafe fn bf16_dot_2rows(
+    w0: *const u16,
+    w1: *const u16,
+    xp: *const f32,
+    in_dim: usize,
+) -> (f32, f32) {
     let (mut a0, mut a1, mut a2, mut a3) = (F8::zero(), F8::zero(), F8::zero(), F8::zero());
     let (mut b0, mut b1, mut b2, mut b3) = (F8::zero(), F8::zero(), F8::zero(), F8::zero());
     let mut k = 0usize;
@@ -711,7 +748,13 @@ unsafe fn bf16_dot_2rows(w0: *const u16, w1: *const u16, xp: *const f32, in_dim:
     (s0, s1)
 }
 
-pub(crate) fn bf16_matvec_slice(y: &mut [f32], x: &[f32], w: &[u16], in_dim: usize, out_dim: usize) {
+pub(crate) fn bf16_matvec_slice(
+    y: &mut [f32],
+    x: &[f32],
+    w: &[u16],
+    in_dim: usize,
+    out_dim: usize,
+) {
     unsafe {
         let (xp, wp, yp) = (x.as_ptr(), w.as_ptr(), y.as_mut_ptr());
         let mut o = 0usize;
@@ -896,7 +939,11 @@ pub(crate) fn causal_attention_f32_heads(
             let kv_off = (h / heads_per_kv) * head_dim;
             for i in 0..seq_q {
                 let k_end = (q_offset + i + 1).min(seq_k);
-                let k_start = if window > 0 && k_end > window { k_end - window } else { 0 };
+                let k_start = if window > 0 && k_end > window {
+                    k_end - window
+                } else {
+                    0
+                };
                 attn_row(
                     op.add(i * q_hidden + h * head_dim),
                     qp.add(i * q_hidden + h * head_dim),
@@ -1006,7 +1053,10 @@ pub(crate) fn apply_rope_neox_inplace(
                 let (v1, v2) = (F8::load(xh.add(i)), F8::load(xh.add(i + half)));
                 // v1·c − v2·s y v2·c + v1·s, cada una con una FMA (`_mm256_fmsub_ps`, `_mm256_fmadd_ps`).
                 let t = v2.mul(s);
-                let lo = F8(vfmaq_f32(vnegq_f32(t.0), v1.0, c.0), vfmaq_f32(vnegq_f32(t.1), v1.1, c.1));
+                let lo = F8(
+                    vfmaq_f32(vnegq_f32(t.0), v1.0, c.0),
+                    vfmaq_f32(vnegq_f32(t.1), v1.1, c.1),
+                );
                 let hi = v1.mul(s).fma(v2, c);
                 lo.store(xh.add(i));
                 hi.store(xh.add(i + half));
@@ -1029,7 +1079,9 @@ pub(crate) fn bf16_accum_f32(dst: &mut [f32], src_bf16: &[u16]) {
         let (dp, sp) = (dst.as_mut_ptr(), src_bf16.as_ptr());
         let mut i = 0usize;
         while i + 8 <= n {
-            F8::load(dp.add(i)).add(F8::load_bf16(sp.add(i))).store(dp.add(i));
+            F8::load(dp.add(i))
+                .add(F8::load_bf16(sp.add(i)))
+                .store(dp.add(i));
             i += 8;
         }
         while i < n {
@@ -1114,7 +1166,11 @@ pub(crate) fn snake_row(row: &mut [f32], log_alpha: f32, log_beta: f32) {
     let len = row.len();
     unsafe {
         let rp = row.as_mut_ptr();
-        let (va, vinv_b, vmax) = (vdupq_n_f32(a), vdupq_n_f32(inv_b), vdupq_n_f32(SIN_POLY_MAX));
+        let (va, vinv_b, vmax) = (
+            vdupq_n_f32(a),
+            vdupq_n_f32(inv_b),
+            vdupq_n_f32(SIN_POLY_MAX),
+        );
         let mut t = 0usize;
         while t + 8 <= len {
             let x = F8::load(rp.add(t));

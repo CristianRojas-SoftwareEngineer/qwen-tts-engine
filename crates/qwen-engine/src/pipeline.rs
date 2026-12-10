@@ -8,8 +8,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::Instant;
 
 use qwen_core::config::{
-    CODEBOOK_SIZE, CODEC_EOS, CODEC_VOCAB_SIZE, HIDDEN_SIZE, HOP_SAMPLES,
-    NUM_CODEBOOKS, SAMPLE_RATE,
+    CODEBOOK_SIZE, CODEC_EOS, CODEC_VOCAB_SIZE, HIDDEN_SIZE, HOP_SAMPLES, NUM_CODEBOOKS,
+    SAMPLE_RATE,
 };
 use qwen_core::{LcgRng, SamplingParams};
 use qwen_kernels::{ftz_on, ComputeRuntime, KernelDispatch};
@@ -115,15 +115,16 @@ pub(crate) fn talker_codec_logits(
 }
 
 /// Aplica clamp de logits, supresión de tokens códec especiales y refuerzo progresivo de EOS.
-pub(crate) fn apply_talker_logit_rules(
-    logits: &mut [f32],
-    frame: usize,
-    text_content_len: usize,
-) {
+pub(crate) fn apply_talker_logit_rules(logits: &mut [f32], frame: usize, text_content_len: usize) {
     for v in logits.iter_mut() {
         *v = v.clamp(-100.0, 100.0);
     }
-    for (t, slot) in logits.iter_mut().enumerate().take(CODEC_VOCAB_SIZE).skip(2048) {
+    for (t, slot) in logits
+        .iter_mut()
+        .enumerate()
+        .take(CODEC_VOCAB_SIZE)
+        .skip(2048)
+    {
         if t as i32 != CODEC_EOS {
             *slot = -1e30;
         }
@@ -179,7 +180,10 @@ pub(crate) fn build_step_embed(
         dispatch.bf16_accum_f32(out, emb);
     }
     let tts_pad = model.cached_tts_pad_embed.as_slice();
-    for (dst, &pad) in out[..HIDDEN_SIZE].iter_mut().zip(tts_pad[..HIDDEN_SIZE].iter()) {
+    for (dst, &pad) in out[..HIDDEN_SIZE]
+        .iter_mut()
+        .zip(tts_pad[..HIDDEN_SIZE].iter())
+    {
         *dst += pad;
     }
 }
@@ -474,14 +478,7 @@ pub(crate) fn generate_to_sink(
             // Copia `last_hidden` a un buffer local en pila para evitar aliasing sobre `&mut scratch`
             let mut lh_copy = [0.0f32; HIDDEN_SIZE];
             lh_copy.copy_from_slice(&scratch.talker_bufs.last_hidden);
-            cp_predict(
-                runtime,
-                model,
-                scratch,
-                &lh_copy,
-                code0,
-                &mut cp_out,
-            );
+            cp_predict(runtime, model, scratch, &lh_copy, code0, &mut cp_out);
             cp_ms += t_cp.elapsed().as_secs_f64() * 1000.0;
             codes[1..16].copy_from_slice(&cp_out);
 
@@ -511,19 +508,14 @@ pub(crate) fn generate_to_sink(
             step_embed_copy.copy_from_slice(&scratch.talker_bufs.step_embed);
             // Texto por pasos: el token (o `tts_eos`) de este paso se suma a la entrada.
             if frame < n_trailing {
-                let delta = &prompt.trailing_text_delta[frame * HIDDEN_SIZE..(frame + 1) * HIDDEN_SIZE];
+                let delta =
+                    &prompt.trailing_text_delta[frame * HIDDEN_SIZE..(frame + 1) * HIDDEN_SIZE];
                 for (e, &dv) in step_embed_copy.iter_mut().zip(delta.iter()) {
                     *e += dv;
                 }
             }
             let t_tk = Instant::now();
-            talker_step(
-                runtime,
-                model,
-                scratch,
-                &step_embed_copy,
-                &mut lh_copy,
-            );
+            talker_step(runtime, model, scratch, &step_embed_copy, &mut lh_copy);
             scratch.talker_bufs.last_hidden.copy_from_slice(&lh_copy);
             talker_ms += t_tk.elapsed().as_secs_f64() * 1000.0;
         }
@@ -628,10 +620,7 @@ fn log_synthesis_summary(t: &SynthesisTiming) {
         );
     }
     if let Some(ttfa) = t.ttfa_ms {
-        eprintln!(
-            "  TTFA: {:.0} ms (primera entrega tras el estirado)",
-            ttfa
-        );
+        eprintln!("  TTFA: {:.0} ms (primera entrega tras el estirado)", ttfa);
     }
 }
 
@@ -647,7 +636,9 @@ mod tests {
         let eos0 = (CODEC_EOS as usize) & !1;
         for frame in [0usize, 1, 2, 50, 500] {
             for tcl in [0usize, 5, 33] {
-                let base: Vec<f32> = (0..CODEC_VOCAB_SIZE).map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.3).collect();
+                let base: Vec<f32> = (0..CODEC_VOCAB_SIZE)
+                    .map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.3)
+                    .collect();
                 let mut a = base.clone();
                 let mut b = base.clone();
                 for (i, v) in b.iter_mut().enumerate().skip(CODEBOOK_SIZE) {
@@ -659,7 +650,11 @@ mod tests {
                 apply_talker_logit_rules(&mut b, frame, tcl);
                 for i in 0..CODEC_VOCAB_SIZE {
                     if i != eos0 + 1 {
-                        assert_eq!(a[i].to_bits(), b[i].to_bits(), "frame={frame} tcl={tcl} fila={i}");
+                        assert_eq!(
+                            a[i].to_bits(),
+                            b[i].to_bits(),
+                            "frame={frame} tcl={tcl} fila={i}"
+                        );
                     }
                 }
                 assert_eq!(b[eos0 + 1], -1e30);
@@ -670,15 +665,17 @@ mod tests {
     /// `talker_codec_logits` da los mismos bits que el `codec_head` completo en las filas que calcula.
     #[test]
     fn codec_logits_match_full_head_bitwise() {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../models/qwen3-tts-0.6b-base");
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../models/qwen3-tts-0.6b-base");
         if !dir.exists() {
             eprintln!("Se omite la prueba: falta el modelo en {}", dir.display());
             return;
         }
         let runtime = ComputeRuntime::new(Some(4));
-        let model = Model06B::load(&dir, &runtime, true)
-            .expect("carga del modelo");
-        let hidden: Vec<f32> = (0..HIDDEN_SIZE).map(|i| ((i * 7919 % 211) as f32 - 105.0) * 0.01).collect();
+        let model = Model06B::load(&dir, &runtime, true).expect("carga del modelo");
+        let hidden: Vec<f32> = (0..HIDDEN_SIZE)
+            .map(|i| ((i * 7919 % 211) as f32 - 105.0) * 0.01)
+            .collect();
         let mut full = vec![0.0f32; CODEC_VOCAB_SIZE];
         runtime.dispatch.matvec_bf16(
             &runtime.pool,

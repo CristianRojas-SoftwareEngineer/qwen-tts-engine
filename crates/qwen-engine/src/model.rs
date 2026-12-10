@@ -12,14 +12,12 @@ use crate::speech_decoder::SD_TILE_FROM_BLOCK;
 
 use qwen_core::config::{
     CODEBOOK_DIM, CODEBOOK_SIZE, CODEC_VOCAB_SIZE, CP_HEAD_DIM, CP_HIDDEN_SIZE,
-    CP_INTERMEDIATE_SIZE, CP_KV_DIM, CP_NUM_LAYERS, CP_Q_DIM, DEC_HEAD_DIM,
-    DEC_NUM_LAYERS, DEC_ROPE_THETA, DEC_UPSAMPLE_CHANNELS,
-    HEAD_DIM, HIDDEN_SIZE, INTERMEDIATE_SIZE, KV_DIM, NUM_CODEBOOKS, NUM_HEADS, NUM_LAYERS,
-    Q_DIM, TEXT_HIDDEN_SIZE, TOKEN_TTS_BOS, TOKEN_TTS_EOS, TOKEN_TTS_PAD,
+    CP_INTERMEDIATE_SIZE, CP_KV_DIM, CP_NUM_LAYERS, CP_Q_DIM, DEC_HEAD_DIM, DEC_NUM_LAYERS,
+    DEC_ROPE_THETA, DEC_UPSAMPLE_CHANNELS, HEAD_DIM, HIDDEN_SIZE, INTERMEDIATE_SIZE, KV_DIM,
+    NUM_CODEBOOKS, NUM_HEADS, NUM_LAYERS, Q_DIM, TEXT_HIDDEN_SIZE, TOKEN_TTS_BOS, TOKEN_TTS_EOS,
+    TOKEN_TTS_PAD,
 };
-use qwen_core::{
-    validate_model_config, Bf16Ref, BpeTokenizer, F32Ref, LcgRng, MmapStore, Sampler,
-};
+use qwen_core::{validate_model_config, Bf16Ref, BpeTokenizer, F32Ref, LcgRng, MmapStore, Sampler};
 use qwen_kernels::quant::{
     quant_shape_check, quantize_bf16_to_int8, quantize_bf16_to_q4_0, quantize_gate_up_int8,
     quantize_gate_up_q4_0,
@@ -691,8 +689,7 @@ impl SdStreamState {
         for b in 0..4 {
             self.cs_up_carry[b] = AlignedBuf::new_zeroed(DEC_UPSAMPLE_CHANNELS[b] * UP_RATE[b]);
             for (r, &dil) in DILS.iter().enumerate() {
-                self.cs_res_tail[b][r] =
-                    AlignedBuf::new_zeroed(DEC_UPSAMPLE_CHANNELS[b] * 6 * dil);
+                self.cs_res_tail[b][r] = AlignedBuf::new_zeroed(DEC_UPSAMPLE_CHANNELS[b] * 6 * dil);
             }
         }
         self.cs_alloc = true;
@@ -878,8 +875,7 @@ fn conv_reorder_weight(
     for k in 0..kernel {
         for oc in 0..out_ch {
             for ic in 0..in_ch {
-                wr[(k * out_ch + oc) * in_ch + ic] =
-                    weight[(oc * in_ch + ic) * kernel + k];
+                wr[(k * out_ch + oc) * in_ch + ic] = weight[(oc * in_ch + ic) * kernel + k];
             }
         }
     }
@@ -1177,9 +1173,7 @@ impl Model06B {
         if !silent {
             eprintln!(
                 "  Code Predictor: {} capas cargadas, q_dim={} kv_dim={} [INT8+Q4_0-FFN]",
-                CP_NUM_LAYERS,
-                CP_Q_DIM,
-                CP_KV_DIM
+                CP_NUM_LAYERS, CP_Q_DIM, CP_KV_DIM
             );
         }
 
@@ -1226,8 +1220,7 @@ impl Model06B {
 
         let rvq_first_output_proj =
             req_f32(store, "decoder.quantizer.rvq_first.output_proj.weight")?;
-        let rvq_rest_output_proj =
-            req_f32(store, "decoder.quantizer.rvq_rest.output_proj.weight")?;
+        let rvq_rest_output_proj = req_f32(store, "decoder.quantizer.rvq_rest.output_proj.weight")?;
 
         let pre_conv_weight = req_f32(store, "decoder.pre_conv.conv.weight")?;
         let pre_conv_bias = req_f32(store, "decoder.pre_conv.conv.bias")?;
@@ -1289,11 +1282,8 @@ impl Model06B {
             });
         }
 
-        let (cos_v, sin_v) = KernelDispatch::compute_rope_neox_table(
-            SD_ROPE_MAX_POS,
-            DEC_HEAD_DIM,
-            DEC_ROPE_THETA,
-        );
+        let (cos_v, sin_v) =
+            KernelDispatch::compute_rope_neox_table(SD_ROPE_MAX_POS, DEC_HEAD_DIM, DEC_ROPE_THETA);
 
         let load_cn = |b: usize| -> Result<SdConvNeXtWeights, EngineError> {
             Ok(SdConvNeXtWeights {
@@ -1303,10 +1293,7 @@ impl Model06B {
                     store,
                     &format!("decoder.upsample.{b}.1.dwconv.conv.weight"),
                 )?,
-                dwconv_bias: req_f32(
-                    store,
-                    &format!("decoder.upsample.{b}.1.dwconv.conv.bias"),
-                )?,
+                dwconv_bias: req_f32(store, &format!("decoder.upsample.{b}.1.dwconv.conv.bias"))?,
                 pwconv1_weight: req_f32(store, &format!("decoder.upsample.{b}.1.pwconv1.weight"))?,
                 pwconv1_bias: req_f32(store, &format!("decoder.upsample.{b}.1.pwconv1.bias"))?,
                 pwconv2_weight: req_f32(store, &format!("decoder.upsample.{b}.1.pwconv2.weight"))?,
@@ -1371,10 +1358,7 @@ impl Model06B {
             Ok(SdUpsampleBlockWeights {
                 snake_alpha: req_f32(store, &format!("decoder.decoder.{bi}.block.0.alpha"))?,
                 snake_beta: req_f32(store, &format!("decoder.decoder.{bi}.block.0.beta"))?,
-                conv_weight: req_f32(
-                    store,
-                    &format!("decoder.decoder.{bi}.block.1.conv.weight"),
-                )?,
+                conv_weight: req_f32(store, &format!("decoder.decoder.{bi}.block.1.conv.weight"))?,
                 conv_bias: req_f32(store, &format!("decoder.decoder.{bi}.block.1.conv.bias"))?,
                 res_blocks: [load_res(0)?, load_res(1)?, load_res(2)?],
             })

@@ -9,16 +9,13 @@ use std::path::PathBuf;
 
 use common::MODEL_LOCK;
 
-use qwen_core::config::{
-    lookup_language, DEFAULT_SEED, DEFAULT_TEMPERATURE, NUM_CODEBOOKS,
-};
+use qwen_core::config::{lookup_language, DEFAULT_SEED, DEFAULT_TEMPERATURE, NUM_CODEBOOKS};
+use qwen_core::Script;
 use qwen_engine::model::{DecoderWorkspace, SdStreamState};
 use qwen_engine::{
-    encode_wav_bytes, speech_decoder_decode_streaming,
-    AbortHandle, Delivery, EngineError, MemorySink, Model06B,
-    SessionScratch, SynthesisRequest, Synthesizer, Voice,
+    encode_wav_bytes, speech_decoder_decode_streaming, AbortHandle, Delivery, EngineError,
+    MemorySink, Model06B, SessionScratch, SynthesisRequest, Synthesizer, Voice,
 };
-use qwen_core::Script;
 use qwen_kernels::ComputeRuntime;
 
 fn repo_root() -> PathBuf {
@@ -41,12 +38,7 @@ fn test_e2e_determinism_and_abort() {
     }
 
     let runtime = ComputeRuntime::new(Some(4));
-    let model = Model06B::load(
-        &model_dir,
-        &runtime,
-        true,
-    )
-    .unwrap();
+    let model = Model06B::load(&model_dir, &runtime, true).unwrap();
 
     let lang = lookup_language("Spanish").unwrap();
     let voice = Voice::builtin_default();
@@ -106,7 +98,14 @@ fn test_e2e_determinism_and_abort() {
     let mut bad_st = SdStreamState::new();
     let mut bad_ws = DecoderWorkspace::new();
     assert!(matches!(
-        speech_decoder_decode_streaming(&runtime, &model.decoder, &mut bad_st, &mut bad_ws, &bad_codes, 1),
+        speech_decoder_decode_streaming(
+            &runtime,
+            &model.decoder,
+            &mut bad_st,
+            &mut bad_ws,
+            &bad_codes,
+            1
+        ),
         Err(EngineError::InvalidArg(_))
     ));
 }
@@ -193,7 +192,8 @@ fn test_eos_hold_frames() {
         let (generated, plain_frames) =
             generated_unstretched(&runtime, &model, &voice, &full_req, &abort, &script);
         assert_eq!(plain_frames, t.frames, "frames sin estirar de «{text}»");
-        let expected = ((generated - 1024) as f64 / voice.compensation_rate as f64 + 1024.0) as usize;
+        let expected =
+            ((generated - 1024) as f64 / voice.compensation_rate as f64 + 1024.0) as usize;
         // Tolerancia del estirador: un salto de síntesis (512) por cerrar el bucle en saltos
         // enteros, más el desvío máximo del último inicio (96 muestras de entrada / ritmo).
         // El warp de pausas (×1,5 solo en silencios) solo puede acortar: la cota inferior
@@ -307,8 +307,7 @@ fn test_leading_silence_discard() {
     let expected = stretched_len(generated);
     // El warp de pausas (×1,5 solo en silencios) solo puede acortar lo estirado sin warp;
     // la cota inferior es el extremo de todo en silencio (2/3), como en `test_eos_hold_frames`.
-    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0)
-        + 1024.0
+    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0) + 1024.0
         - tolerance;
     let len = samples.len() as f64;
     assert!(
@@ -343,8 +342,7 @@ fn test_leading_silence_discard() {
         generated_unstretched(&runtime, &model, &voice, &make_req(3), &abort, &script);
     assert_eq!(plain_frames, 3, "frames sin estirar de la cadena");
     let expected = stretched_len(generated);
-    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0)
-        + 1024.0
+    let lower = (generated - 1024) as f64 / voice.compensation_rate as f64 * (2.0 / 3.0) + 1024.0
         - tolerance;
     let len = samples.len() as f64;
     assert!(
@@ -431,14 +429,26 @@ fn test_reference_audio_hashes() {
         };
         let script = qwen_core::plan_script(text, qwen_core::MarkupMode::Auto);
         let out = synth
-            .synthesize(&mut SessionScratch::new(), &req, &AbortHandle::new(), &script, Delivery::Buffer)
+            .synthesize(
+                &mut SessionScratch::new(),
+                &req,
+                &AbortHandle::new(),
+                &script,
+                Delivery::Buffer,
+            )
             .unwrap();
         let wav = encode_wav_bytes(&out.samples.unwrap());
         let digest = Sha256::digest(&wav[44..]);
         let got: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
         if got != expected {
-            mismatches.push(format!("{language} «{text}»: se esperaba {expected}, salió {got}"));
+            mismatches.push(format!(
+                "{language} «{text}»: se esperaba {expected}, salió {got}"
+            ));
         }
     }
-    assert!(mismatches.is_empty(), "el audio de referencia cambió:\n{}", mismatches.join("\n"));
+    assert!(
+        mismatches.is_empty(),
+        "el audio de referencia cambió:\n{}",
+        mismatches.join("\n")
+    );
 }

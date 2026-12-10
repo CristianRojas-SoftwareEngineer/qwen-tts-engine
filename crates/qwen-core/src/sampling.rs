@@ -186,9 +186,8 @@ impl Sampler {
                 nz += 1;
             }
         }
-        idx[..nz].sort_unstable_by(|&a, &b| {
-            logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b))
-        });
+        idx[..nz]
+            .sort_unstable_by(|&a, &b| logits[b].total_cmp(&logits[a]).then_with(|| a.cmp(&b)));
         let mut cumsum = 0.0f32;
         let mut cutoff = nz;
         for (i, &k) in idx[..nz].iter().enumerate() {

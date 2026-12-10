@@ -11,9 +11,7 @@ use std::path::Path;
 
 use qwen_core::config::language_name;
 use qwen_core::QVoiceFile;
-use qwen_engine::{
-    clone_voice, ensure_qvoice_path, CloneOptions, Model06B, Voice,
-};
+use qwen_engine::{clone_voice, ensure_qvoice_path, CloneOptions, Model06B, Voice};
 use qwen_kernels::ComputeRuntime;
 
 use crate::cli::CliArgs;
@@ -159,7 +157,10 @@ mod tests {
             cloned_voice_name("dir/ref.wav", Some("voces/mia.qvoice")),
             Ok("mia".to_string())
         );
-        assert_eq!(cloned_voice_name("dir/ref.wav", None), Ok("ref".to_string()));
+        assert_eq!(
+            cloned_voice_name("dir/ref.wav", None),
+            Ok("ref".to_string())
+        );
         assert!(cloned_voice_name("", None).is_err());
     }
 }

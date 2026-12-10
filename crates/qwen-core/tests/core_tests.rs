@@ -9,9 +9,7 @@ use qwen_core::config::{
     effective_language, language_name, lookup_language, DEFAULT_LANGUAGE_ID, HIDDEN_SIZE,
     TEXT_HIDDEN_SIZE,
 };
-use qwen_core::{
-    BpeTokenizer, LcgRng, MarkupPlanner, MmapStore, QVoiceFile, Sampler, SpanSpec,
-};
+use qwen_core::{BpeTokenizer, LcgRng, MarkupPlanner, MmapStore, QVoiceFile, Sampler, SpanSpec};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -80,7 +78,10 @@ fn test_config_only_base_loads_and_rejects_others() {
     assert!(err.to_string().starts_with(prefix));
     // `base` sin encoder de locutor tampoco
     let err = load_synthetic("base_no_spk", &synthetic_config("base", false)).unwrap_err();
-    assert!(err.to_string().starts_with(prefix) && err.to_string().contains("speaker_encoder_config"), "se obtuvo: {err}");
+    assert!(
+        err.to_string().starts_with(prefix) && err.to_string().contains("speaker_encoder_config"),
+        "se obtuvo: {err}"
+    );
 
     // Validación negativa: geometría distinta de la 0.6B y tipos que no son Base
     let base_ok = synthetic_config("base", true);
@@ -90,9 +91,15 @@ fn test_config_only_base_loads_and_rejects_others() {
     let bad_type = base_ok.replace("\"base\"", "\"other_type\"");
     let err = load_synthetic("bad_type", &bad_type).unwrap_err();
     assert!(err.to_string().starts_with(prefix));
-    let bad_eps = base_ok.replace("\"rms_norm_eps\":1e-6,\"rope_theta\"", "\"rms_norm_eps\":1e-5,\"rope_theta\"");
+    let bad_eps = base_ok.replace(
+        "\"rms_norm_eps\":1e-6,\"rope_theta\"",
+        "\"rms_norm_eps\":1e-5,\"rope_theta\"",
+    );
     let err = load_synthetic("bad_eps", &bad_eps).unwrap_err();
-    assert!(err.to_string().starts_with(prefix) && err.to_string().contains("rms_norm_eps"), "se obtuvo: {err}");
+    assert!(
+        err.to_string().starts_with(prefix) && err.to_string().contains("rms_norm_eps"),
+        "se obtuvo: {err}"
+    );
 
     // El checkpoint Base real (si está presente) carga
     let base_dir = repo_root().join("models/qwen3-tts-0.6b-base");
@@ -119,8 +126,16 @@ fn test_language_lookup_without_dialects() {
     assert!(lookup_language("beijing_dialect").is_none());
     assert!(lookup_language("Klingon").is_none());
     for name in [
-        "English", "German", "Spanish", "Chinese", "Japanese", "French", "Korean", "Russian",
-        "Italian", "Portuguese",
+        "English",
+        "German",
+        "Spanish",
+        "Chinese",
+        "Japanese",
+        "French",
+        "Korean",
+        "Russian",
+        "Italian",
+        "Portuguese",
     ] {
         let id = lookup_language(name).expect(name);
         assert_eq!(language_name(id), Some(name));
@@ -204,7 +219,11 @@ fn test_bpe_golden_tokens() {
 
     for (idx, &(text, expected)) in cases.iter().enumerate() {
         let got = tok.encode(text);
-        assert_eq!(got.as_slice(), expected, "BPE no coincide en el caso {idx}: {text}");
+        assert_eq!(
+            got.as_slice(),
+            expected,
+            "BPE no coincide en el caso {idx}: {text}"
+        );
     }
 }
 
@@ -276,16 +295,15 @@ fn test_qvoice_rejects_invalid_files() {
     let err = read_qvoice_bytes("bad_comp", &qvoice_v7_bytes(2050, 0.0))
         .unwrap_err()
         .to_string();
-    assert!(
-        err.contains("compensation_rate"),
-        "se obtuvo: {err}"
-    );
+    assert!(err.contains("compensation_rate"), "se obtuvo: {err}");
 
     // Un archivo de otra versión se rechaza pidiendo clonar de nuevo
     let mut old = good.clone();
     let old_version = 5u32;
     old[4..8].copy_from_slice(&old_version.to_le_bytes());
-    let err = read_qvoice_bytes("other_version", &old).unwrap_err().to_string();
+    let err = read_qvoice_bytes("other_version", &old)
+        .unwrap_err()
+        .to_string();
     assert!(
         err.contains(&format!("version {old_version}")) && err.contains("version 7"),
         "se obtuvo: {err}"
@@ -298,7 +316,9 @@ fn test_qvoice_rejects_invalid_files() {
     // magic incorrecto
     let mut bad_magic = good.clone();
     bad_magic[0] = b'X';
-    let err = read_qvoice_bytes("magic", &bad_magic).unwrap_err().to_string();
+    let err = read_qvoice_bytes("magic", &bad_magic)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("magic incorrecto"), "se obtuvo: {err}");
 
     // enc_dim incorrecto
@@ -311,7 +331,9 @@ fn test_qvoice_rejects_invalid_files() {
 
     // truncado (en cada punto) y bytes sobrantes
     for cut in [0usize, 3, 11, 100, 4096, good.len() - 1] {
-        let err = read_qvoice_bytes("trunc", &good[..cut]).unwrap_err().to_string();
+        let err = read_qvoice_bytes("trunc", &good[..cut])
+            .unwrap_err()
+            .to_string();
         assert!(
             err.contains("truncado") || err.contains("magic incorrecto"),
             "corte {cut}: {err}"
@@ -330,17 +352,15 @@ fn test_markup_sampling_and_lookups() {
 
     let spans = MarkupPlanner::parse_spans("Che bella notizia! [pause:400ms] Devo andare... Ciao.");
     assert_eq!(spans.len(), 3);
-    assert_eq!(
-        spans[1],
-        SpanSpec::Pause {
-            seconds: 0.4
-        }
-    );
+    assert_eq!(spans[1], SpanSpec::Pause { seconds: 0.4 });
 
     // Un tag desconocido no es marcado y queda como texto
     for tag in ["[xyz]", "[abc]"] {
         let text = format!("Devo andare {tag} Ciao.");
-        assert!(!MarkupPlanner::has_markup(&text), "{tag} no debe contar como marcado");
+        assert!(
+            !MarkupPlanner::has_markup(&text),
+            "{tag} no debe contar como marcado"
+        );
         let spans = MarkupPlanner::parse_spans(&text);
         assert_eq!(spans.len(), 1);
         let SpanSpec::Utterance { text: got, .. } = &spans[0] else {

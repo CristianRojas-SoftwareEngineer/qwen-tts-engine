@@ -242,7 +242,9 @@ fn test_parallel_rows_partition_bit_exact() {
     let serial = ComputePool::new(1);
     let par = ComputePool::new(4);
     let cols = 1024;
-    let x: Vec<f32> = (0..2 * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.01).collect();
+    let x: Vec<f32> = (0..2 * cols)
+        .map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.01)
+        .collect();
     for rows in [1000usize, 3072] {
         let wb: Vec<u16> = (0..rows * cols)
             .map(|i| f32_to_bf16_round(((i * 7919 % 211) as f32 - 105.0) * 0.002))
@@ -297,7 +299,10 @@ fn test_available_dispatch_tables() {
     #[cfg(target_arch = "x86_64")]
     assert_eq!(names.contains(&"avx2"), caps.has_avx2_fma(), "{names:?}");
     if KernelChoice::from_env().unwrap() == KernelChoice::Auto {
-        assert_eq!(KernelDispatch::for_caps(&caps).name(), *names.last().unwrap());
+        assert_eq!(
+            KernelDispatch::for_caps(&caps).name(),
+            *names.last().unwrap()
+        );
     }
 }
 
@@ -312,7 +317,9 @@ fn test_simd_q4_0_matches_avx2_summation_order() {
     const AVX2_FINGERPRINT: u64 = 0x5df1d827ee451ac1;
     let pool = ComputePool::new(1);
     let fnv = |h: u64, v: &[f32]| {
-        v.iter().fold(h, |h, f| (h ^ f.to_bits() as u64).wrapping_mul(0x100000001b3))
+        v.iter().fold(h, |h, f| {
+            (h ^ f.to_bits() as u64).wrapping_mul(0x100000001b3)
+        })
     };
     for &simd in KernelDispatch::available(&CpuCaps::detect()).iter().skip(1) {
         let mut h = 0xcbf29ce484222325u64;
@@ -321,7 +328,9 @@ fn test_simd_q4_0_matches_avx2_summation_order() {
             let wb: Vec<u16> = (0..rows * cols)
                 .map(|i| f32_to_bf16_round(((i * 7919 % 211) as f32 - 105.0) * 0.002))
                 .collect();
-            let x: Vec<f32> = (0..3 * cols).map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.01).collect();
+            let x: Vec<f32> = (0..3 * cols)
+                .map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.01)
+                .collect();
             let wq = quantize_bf16_to_q4_0(&wb, rows, cols);
             let mut y = vec![0.0f32; 3 * rows];
             simd.matvec_q4_0(&pool, &mut y[..rows], &wq, &x, rows, cols);
@@ -345,7 +354,9 @@ fn test_simd_float_kernels_match_avx2_summation_order() {
     const AVX2_FINGERPRINT: u64 = 0xe42cb5e10482424b;
     let pool = ComputePool::new(1);
     let fnv = |h: u64, v: &[f32]| {
-        v.iter().fold(h, |h, f| (h ^ f.to_bits() as u64).wrapping_mul(0x100000001b3))
+        v.iter().fold(h, |h, f| {
+            (h ^ f.to_bits() as u64).wrapping_mul(0x100000001b3)
+        })
     };
     let val = |i: usize, m: usize| ((i * 7919 % m) as f32 - (m / 2) as f32) * 0.003;
     for &simd in KernelDispatch::available(&CpuCaps::detect()).iter().skip(1) {
@@ -353,7 +364,9 @@ fn test_simd_float_kernels_match_avx2_summation_order() {
         let (rows, cols) = (37usize, 1027usize);
         let x: Vec<f32> = (0..3 * cols).map(|i| val(i, 211)).collect();
         let w: Vec<f32> = (0..cols).map(|i| 1.0 + val(i, 97)).collect();
-        let wb: Vec<u16> = (0..rows * cols).map(|i| f32_to_bf16_round(val(i, 389))).collect();
+        let wb: Vec<u16> = (0..rows * cols)
+            .map(|i| f32_to_bf16_round(val(i, 389)))
+            .collect();
         let mut y = vec![0.0f32; 3 * cols];
 
         simd.rms_norm(&mut y, &x, &w, 3, cols, 1e-6);
@@ -381,7 +394,10 @@ fn test_simd_float_kernels_match_avx2_summation_order() {
         simd.bf16_accum_f32(&mut d, &u);
         h = fnv(h, &d);
 
-        println!("{}: hash de los kernels de coma flotante = {h:#018x}", simd.name());
+        println!(
+            "{}: hash de los kernels de coma flotante = {h:#018x}",
+            simd.name()
+        );
         assert_eq!(h, AVX2_FINGERPRINT, "{}", simd.name());
     }
 }
@@ -412,7 +428,8 @@ fn test_quantize_gate_up_int8_matches_interleaved() {
 
     let mut interleaved = vec![0u16; 2 * rows * cols];
     for r in 0..rows {
-        interleaved[2 * r * cols..(2 * r + 1) * cols].copy_from_slice(&gate[r * cols..(r + 1) * cols]);
+        interleaved[2 * r * cols..(2 * r + 1) * cols]
+            .copy_from_slice(&gate[r * cols..(r + 1) * cols]);
         interleaved[(2 * r + 1) * cols..(2 * r + 2) * cols]
             .copy_from_slice(&up[r * cols..(r + 1) * cols]);
     }

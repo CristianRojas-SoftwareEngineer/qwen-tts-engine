@@ -76,11 +76,8 @@ mod win32 {
                     .unwrap_or(1);
             }
             let mut buf = vec![0u8; len as usize];
-            if GetLogicalProcessorInformationEx(
-                RELATION_PROCESSOR_CORE,
-                buf.as_mut_ptr(),
-                &mut len,
-            ) == 0
+            if GetLogicalProcessorInformationEx(RELATION_PROCESSOR_CORE, buf.as_mut_ptr(), &mut len)
+                == 0
             {
                 return std::thread::available_parallelism()
                     .map(|n| n.get())
@@ -94,8 +91,7 @@ mod win32 {
                 let info = std::ptr::read_unaligned(
                     buf.as_ptr().add(off) as *const SystemLogicalProcessorInformationEx
                 );
-                if (info.size as usize)
-                    < std::mem::size_of::<SystemLogicalProcessorInformationEx>()
+                if (info.size as usize) < std::mem::size_of::<SystemLogicalProcessorInformationEx>()
                     || off + (info.size as usize) > len as usize
                 {
                     break;
@@ -118,9 +114,8 @@ mod win32 {
             }
             mask &= proc_mask;
             // La afinidad se fija siempre; `silent` solo calla el mensaje.
-            let pinned = mask != 0
-                && mask != proc_mask
-                && SetProcessAffinityMask(proc_handle, mask) != 0;
+            let pinned =
+                mask != 0 && mask != proc_mask && SetProcessAffinityMask(proc_handle, mask) != 0;
             if pinned && !silent {
                 eprintln!(
                     "Afinidad: un hilo lógico por núcleo físico ({cores} núcleos, máscara 0x{mask:x})"

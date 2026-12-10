@@ -175,12 +175,7 @@ fn pre_tokenize(bytes: &[u8]) -> Vec<&[u8]> {
         // 3. Patrón Qwen2: [^\r\n\p{L}\p{N}]?\p{L}+
         let mut next_is_letter = false;
         let mut lookahead = i;
-        if !is_letter(c)
-            && !c.is_ascii_digit()
-            && c != b'\n'
-            && c != b'\r'
-            && i + 1 < len
-        {
+        if !is_letter(c) && !c.is_ascii_digit() && c != b'\n' && c != b'\r' && i + 1 < len {
             let nc = bytes[i + 1];
             if is_letter(nc) || is_utf8_start(nc) {
                 next_is_letter = true;

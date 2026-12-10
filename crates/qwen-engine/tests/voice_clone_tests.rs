@@ -14,9 +14,9 @@ use qwen_core::{
     SpanSpec,
 };
 use qwen_engine::{
-    clone_voice, clone_voice_from_samples, encode_wav_bytes, read_wav_24khz,
-    write_wav, AbortHandle, CloneOptions, Delivery,
-    MemorySink, Model06B, SessionScratch, SynthesisRequest, Synthesizer, Voice,
+    clone_voice, clone_voice_from_samples, encode_wav_bytes, read_wav_24khz, write_wav,
+    AbortHandle, CloneOptions, Delivery, MemorySink, Model06B, SessionScratch, SynthesisRequest,
+    Synthesizer, Voice,
 };
 use qwen_kernels::ComputeRuntime;
 
@@ -37,7 +37,9 @@ fn temp_dir(name: &str) -> common::TestDir {
 fn test_wav_validation_and_ffmpeg_hints() {
     let guard = temp_dir("wav_validation");
     let dir = guard.path();
-    let samples24: Vec<f32> = (0..24000).map(|i| ((i as f32) * 0.05).sin() * 0.2).collect();
+    let samples24: Vec<f32> = (0..24000)
+        .map(|i| ((i as f32) * 0.05).sin() * 0.2)
+        .collect();
 
     // 1. Un archivo que no es WAV da la pista de ffmpeg
     let fake = dir.join("fake.mp3");
@@ -130,10 +132,7 @@ fn test_voice_file_extension_and_version_errors() {
 
     // Una extensión distinta de .qvoice se rechaza antes de leer (ni siquiera existe el archivo)
     let bin = dir.join("voice.bin");
-    let err = Voice::load(&bin, true)
-        .err()
-        .unwrap()
-        .to_string();
+    let err = Voice::load(&bin, true).err().unwrap().to_string();
     assert_eq!(
         err,
         format!(
@@ -150,10 +149,7 @@ fn test_voice_file_extension_and_version_errors() {
     bytes.extend_from_slice(&unsupported_version.to_le_bytes());
     bytes.extend_from_slice(&1024u32.to_le_bytes());
     fs::write(&other, bytes).unwrap();
-    let err = Voice::load(&other, true)
-        .err()
-        .unwrap()
-        .to_string();
+    let err = Voice::load(&other, true).err().unwrap().to_string();
     assert!(
         err.contains(&format!("version {unsupported_version}"))
             && err.contains("version 7")
@@ -194,12 +190,7 @@ fn test_clone_from_default_voice_e2e() {
     let guard = temp_dir("e2e_clone");
     let dir = guard.path();
     let runtime = ComputeRuntime::new(Some(4));
-    let model = Model06B::load(
-        &base_dir,
-        &runtime,
-        true,
-    )
-    .unwrap();
+    let model = Model06B::load(&base_dir, &runtime, true).unwrap();
     let default_voice = Voice::builtin_default();
     let mut scratch = SessionScratch::new();
 

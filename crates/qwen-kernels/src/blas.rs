@@ -87,21 +87,51 @@ fn validate_sgemm_bounds(
         Transpose::NoTrans => (m, k),
         Transpose::Trans => (k, m),
     };
-    assert!(lda >= a_cols.max(1), "sgemm: lda={lda} no válido, menor que {a_cols}");
-    let a_req = (a_rows - 1).checked_mul(lda).and_then(|v| v.checked_add(a_cols)).expect("sgemm: desbordamiento del tamaño de a");
-    assert!(a_len >= a_req, "sgemm: el buffer a es demasiado pequeño: {} < {}", a_len, a_req);
+    assert!(
+        lda >= a_cols.max(1),
+        "sgemm: lda={lda} no válido, menor que {a_cols}"
+    );
+    let a_req = (a_rows - 1)
+        .checked_mul(lda)
+        .and_then(|v| v.checked_add(a_cols))
+        .expect("sgemm: desbordamiento del tamaño de a");
+    assert!(
+        a_len >= a_req,
+        "sgemm: el buffer a es demasiado pequeño: {} < {}",
+        a_len,
+        a_req
+    );
 
     let (b_rows, b_cols) = match transb {
         Transpose::NoTrans => (k, n),
         Transpose::Trans => (n, k),
     };
-    assert!(ldb >= b_cols.max(1), "sgemm: ldb={ldb} no válido, menor que {b_cols}");
-    let b_req = (b_rows - 1).checked_mul(ldb).and_then(|v| v.checked_add(b_cols)).expect("sgemm: desbordamiento del tamaño de b");
-    assert!(b_len >= b_req, "sgemm: el buffer b es demasiado pequeño: {} < {}", b_len, b_req);
+    assert!(
+        ldb >= b_cols.max(1),
+        "sgemm: ldb={ldb} no válido, menor que {b_cols}"
+    );
+    let b_req = (b_rows - 1)
+        .checked_mul(ldb)
+        .and_then(|v| v.checked_add(b_cols))
+        .expect("sgemm: desbordamiento del tamaño de b");
+    assert!(
+        b_len >= b_req,
+        "sgemm: el buffer b es demasiado pequeño: {} < {}",
+        b_len,
+        b_req
+    );
 
     assert!(ldc >= n.max(1), "sgemm: ldc={ldc} no válido, menor que {n}");
-    let c_req = (m - 1).checked_mul(ldc).and_then(|v| v.checked_add(n)).expect("sgemm: desbordamiento del tamaño de c");
-    assert!(c_len >= c_req, "sgemm: el buffer c es demasiado pequeño: {} < {}", c_len, c_req);
+    let c_req = (m - 1)
+        .checked_mul(ldc)
+        .and_then(|v| v.checked_add(n))
+        .expect("sgemm: desbordamiento del tamaño de c");
+    assert!(
+        c_len >= c_req,
+        "sgemm: el buffer c es demasiado pequeño: {} < {}",
+        c_len,
+        c_req
+    );
 }
 
 #[inline]
@@ -282,7 +312,11 @@ mod tests {
     fn set_threads_acts_on_openblas() {
         // En un equipo de un solo hilo, la comprobación con n = 1 pasa de forma trivial.
         FfiBlas.set_threads(1);
-        assert_eq!(unsafe { openblas_get_num_threads() }, 1, "set_threads(1) no fijó un hilo en OpenBLAS");
+        assert_eq!(
+            unsafe { openblas_get_num_threads() },
+            1,
+            "set_threads(1) no fijó un hilo en OpenBLAS"
+        );
         // Restaura el estado global del proceso.
         FfiBlas.set_threads(initial_threads());
     }

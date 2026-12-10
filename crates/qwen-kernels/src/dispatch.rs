@@ -367,7 +367,9 @@ impl KernelChoice {
         match value.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
             None | Some("") | Some("auto") => Ok(Self::Auto),
             Some("scalar") => Ok(Self::Scalar),
-            Some(other) => Err(format!("QWEN_KERNELS={other} no es válido; use auto o scalar")),
+            Some(other) => Err(format!(
+                "QWEN_KERNELS={other} no es válido; use auto o scalar"
+            )),
         }
     }
 
@@ -393,7 +395,10 @@ impl KernelDispatch {
         if choice == KernelChoice::Scalar {
             return &SCALAR_DISPATCH;
         }
-        Self::available(caps).last().copied().unwrap_or(&SCALAR_DISPATCH)
+        Self::available(caps)
+            .last()
+            .copied()
+            .unwrap_or(&SCALAR_DISPATCH)
     }
 
     /// Tablas que puede ejecutar esta CPU, de la más lenta a la más rápida, sin tener en cuenta
@@ -446,7 +451,10 @@ impl KernelDispatch {
         cols: usize,
         b_dim: usize,
     ) {
-        assert!(cols <= QWEN_QACT_MAX, "cols={cols} supera QWEN_QACT_MAX={QWEN_QACT_MAX}");
+        assert!(
+            cols <= QWEN_QACT_MAX,
+            "cols={cols} supera QWEN_QACT_MAX={QWEN_QACT_MAX}"
+        );
         assert!(
             qxt.len() >= b_dim * cols,
             "quantize_act_int8_cols: el buffer qxt es demasiado pequeño"
@@ -464,9 +472,8 @@ impl KernelDispatch {
             for (k, slot) in col_uninit[..cols].iter_mut().enumerate() {
                 slot.write(x[k * b_dim + b]);
             }
-            let col = unsafe {
-                std::slice::from_raw_parts(col_uninit.as_ptr() as *const f32, cols)
-            };
+            let col =
+                unsafe { std::slice::from_raw_parts(col_uninit.as_ptr() as *const f32, cols) };
             sx[b] = self.quantize_act_int8(&mut qxt[b * cols..(b + 1) * cols], col);
         }
     }
@@ -596,7 +603,13 @@ impl KernelDispatch {
         let nt = pool.n_threads();
         if nt > 1 && rows >= 256 {
             let chunks = nt * PARALLEL_ROWS_CHUNKS_PER_THREAD;
-            let bound = |c: usize| if c >= chunks { rows } else { (c * rows / chunks) & !63 };
+            let bound = |c: usize| {
+                if c >= chunks {
+                    rows
+                } else {
+                    (c * rows / chunks) & !63
+                }
+            };
             let next = AtomicUsize::new(0);
             let y_ptr = SendMutPtr::from_slice(y);
             pool.parallel(nt, |_, _| loop {
@@ -606,7 +619,8 @@ impl KernelDispatch {
                 }
                 let (r0, r1) = (bound(c), bound(c + 1));
                 if r1 > r0 {
-                    let y_slice = unsafe { y_ptr.slice_mut(r0 * row_stride, (r1 - r0) * row_stride) };
+                    let y_slice =
+                        unsafe { y_ptr.slice_mut(r0 * row_stride, (r1 - r0) * row_stride) };
                     f(y_slice, r0, r1);
                 }
             });
@@ -1088,7 +1102,10 @@ impl KernelDispatch {
         if n_heads == 0 || head_dim == 0 {
             return;
         }
-        assert!(head_dim.is_multiple_of(2), "RoPE: head_dim={head_dim} debe ser par");
+        assert!(
+            head_dim.is_multiple_of(2),
+            "RoPE: head_dim={head_dim} debe ser par"
+        );
         let half = head_dim / 2;
         assert!(
             x.len() >= n_heads * head_dim
@@ -1168,14 +1185,7 @@ impl KernelDispatch {
     }
 
     #[inline]
-    pub fn f32_matvec_accum(
-        &self,
-        y: &mut [f32],
-        w: &[f32],
-        x: &[f32],
-        rows: usize,
-        cols: usize,
-    ) {
+    pub fn f32_matvec_accum(&self, y: &mut [f32], w: &[f32], x: &[f32], rows: usize, cols: usize) {
         if rows == 0 {
             return;
         }
@@ -1338,8 +1348,7 @@ impl ComputeRuntime {
     }
 
     pub fn caps_report(&self) -> String {
-        self.caps
-            .format_report(
+        self.caps.format_report(
             self.pool.n_threads(),
             &match self.blas.detail() {
                 Some(detail) => format!("{} ({detail})", self.blas.name()),

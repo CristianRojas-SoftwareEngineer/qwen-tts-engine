@@ -62,7 +62,10 @@ pub(crate) unsafe fn quantize_act_int8(qx: &mut [i8], x: &[f32]) -> f32 {
         vmax = _mm256_max_ps(vmax, _mm256_andnot_ps(sign, _mm256_loadu_ps(xp.add(i))));
         i += 8;
     }
-    let m4 = _mm_max_ps(_mm256_castps256_ps128(vmax), _mm256_extractf128_ps::<1>(vmax));
+    let m4 = _mm_max_ps(
+        _mm256_castps256_ps128(vmax),
+        _mm256_extractf128_ps::<1>(vmax),
+    );
     let m4 = _mm_max_ps(m4, _mm_movehl_ps(m4, m4));
     let m4 = _mm_max_ss(m4, _mm_shuffle_ps::<1>(m4, m4));
     let mut amax = _mm_cvtss_f32(m4);
@@ -88,7 +91,10 @@ pub(crate) unsafe fn quantize_act_int8(qx: &mut [i8], x: &[f32]) -> f32 {
         let q2 = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(xp.add(i + 16)), vinv));
         let q3 = _mm256_cvtps_epi32(_mm256_mul_ps(_mm256_loadu_ps(xp.add(i + 24)), vinv));
         let p = _mm256_packs_epi16(_mm256_packs_epi32(q0, q1), _mm256_packs_epi32(q2, q3));
-        _mm256_storeu_si256(qxp.add(i) as *mut __m256i, _mm256_permutevar8x32_epi32(p, fix));
+        _mm256_storeu_si256(
+            qxp.add(i) as *mut __m256i,
+            _mm256_permutevar8x32_epi32(p, fix),
+        );
         i += 32;
     }
     while i < n {
@@ -165,7 +171,10 @@ pub(crate) unsafe fn rms_norm_residual(
     let mut i = 0usize;
     while i + 15 < dim {
         let x0 = _mm256_add_ps(_mm256_loadu_ps(xp.add(i)), _mm256_loadu_ps(rp.add(i)));
-        let x1 = _mm256_add_ps(_mm256_loadu_ps(xp.add(i + 8)), _mm256_loadu_ps(rp.add(i + 8)));
+        let x1 = _mm256_add_ps(
+            _mm256_loadu_ps(xp.add(i + 8)),
+            _mm256_loadu_ps(rp.add(i + 8)),
+        );
         _mm256_storeu_ps(xp.add(i), x0);
         _mm256_storeu_ps(xp.add(i + 8), x1);
         vsum0 = _mm256_fmadd_ps(x0, x0, vsum0);
@@ -249,7 +258,13 @@ pub(crate) unsafe fn rms_norm_per_head(
 }
 
 #[target_feature(enable = "avx2,fma")]
-pub(crate) unsafe fn bf16_matvec_slice(y: &mut [f32], x: &[f32], w: &[u16], in_dim: usize, out_dim: usize) {
+pub(crate) unsafe fn bf16_matvec_slice(
+    y: &mut [f32],
+    x: &[f32],
+    w: &[u16],
+    in_dim: usize,
+    out_dim: usize,
+) {
     let xp = x.as_ptr();
     let wp = w.as_ptr();
     let yp = y.as_mut_ptr();
@@ -616,7 +631,15 @@ unsafe fn q4_0_matvec_2row(
         o += 2;
     }
     if o < out_dim {
-        q4_0_rows1(y.add(o), qx, sx, w.add(o * nb), nb, &sumq[..nb], out_dim - o);
+        q4_0_rows1(
+            y.add(o),
+            qx,
+            sx,
+            w.add(o * nb),
+            nb,
+            &sumq[..nb],
+            out_dim - o,
+        );
     }
 }
 
@@ -744,7 +767,11 @@ unsafe fn dot_f32(a: *const f32, b: *const f32, n: usize) -> f32 {
     let mut d = 0usize;
     while d + 32 <= n {
         c0 = _mm256_fmadd_ps(_mm256_loadu_ps(a.add(d)), _mm256_loadu_ps(b.add(d)), c0);
-        c1 = _mm256_fmadd_ps(_mm256_loadu_ps(a.add(d + 8)), _mm256_loadu_ps(b.add(d + 8)), c1);
+        c1 = _mm256_fmadd_ps(
+            _mm256_loadu_ps(a.add(d + 8)),
+            _mm256_loadu_ps(b.add(d + 8)),
+            c1,
+        );
         c2 = _mm256_fmadd_ps(
             _mm256_loadu_ps(a.add(d + 16)),
             _mm256_loadu_ps(b.add(d + 16)),
@@ -1073,7 +1100,10 @@ pub(crate) unsafe fn apply_rope_neox_inplace(
             let v1 = _mm256_loadu_ps(xh.add(i));
             let v2 = _mm256_loadu_ps(xh.add(i + half));
             _mm256_storeu_ps(xh.add(i), _mm256_fmsub_ps(v1, c, _mm256_mul_ps(v2, s)));
-            _mm256_storeu_ps(xh.add(i + half), _mm256_fmadd_ps(v2, c, _mm256_mul_ps(v1, s)));
+            _mm256_storeu_ps(
+                xh.add(i + half),
+                _mm256_fmadd_ps(v2, c, _mm256_mul_ps(v1, s)),
+            );
             i += 8;
         }
         while i < half {
@@ -1137,9 +1167,9 @@ unsafe fn vsin2_avx2(y: __m256) -> __m256 {
     let inv_pi = _mm256_set1_ps(QWEN_INV_PI);
     let pi_hi = _mm256_set1_ps(QWEN_PI_HI);
     let pi_lo = _mm256_set1_ps(QWEN_PI_LO);
-    let n = _mm256_round_ps::<{ _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC }>(
-        _mm256_mul_ps(y, inv_pi),
-    );
+    let n = _mm256_round_ps::<{ _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC }>(_mm256_mul_ps(
+        y, inv_pi,
+    ));
     let u = _mm256_fnmadd_ps(n, pi_hi, y);
     let u = _mm256_fmadd_ps(n, pi_lo, u);
     let u2 = _mm256_mul_ps(u, u);
@@ -1161,10 +1191,7 @@ pub(crate) unsafe fn f32_to_bf16_vec(dst: &mut [u16], src: &[f32]) {
     let mut i = 0usize;
     while i + 8 <= n {
         let u = _mm256_srli_epi32::<16>(_mm256_castps_si256(_mm256_loadu_ps(sp.add(i))));
-        let packed = _mm_packus_epi32(
-            _mm256_castsi256_si128(u),
-            _mm256_extracti128_si256::<1>(u),
-        );
+        let packed = _mm_packus_epi32(_mm256_castsi256_si128(u), _mm256_extracti128_si256::<1>(u));
         _mm_storeu_si128(dp.add(i) as *mut __m128i, packed);
         i += 8;
     }
@@ -1175,7 +1202,13 @@ pub(crate) unsafe fn f32_to_bf16_vec(dst: &mut [u16], src: &[f32]) {
 }
 
 #[target_feature(enable = "avx2,fma")]
-pub(crate) unsafe fn f32_matvec_accum(y: &mut [f32], w: &[f32], x: &[f32], rows: usize, cols: usize) {
+pub(crate) unsafe fn f32_matvec_accum(
+    y: &mut [f32],
+    w: &[f32],
+    x: &[f32],
+    rows: usize,
+    cols: usize,
+) {
     let wp = w.as_ptr();
     let xp = x.as_ptr();
     let yp = y.as_mut_ptr();

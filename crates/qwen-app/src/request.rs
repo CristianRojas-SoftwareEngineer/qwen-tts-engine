@@ -11,12 +11,10 @@
 use std::ops::RangeInclusive;
 
 use qwen_core::config::{effective_language, lookup_language, FRAME_RATE};
-use qwen_core::{
-    plan_script, resolve_sampling, MarkupMode, SamplingParams, Script, SeedChoice,
-};
+use qwen_core::{plan_script, resolve_sampling, MarkupMode, SamplingParams, Script, SeedChoice};
 use qwen_engine::{
-    SynthesisRequest, Voice, DEFAULT_COMPOSE_PAUSE_S, DEFAULT_MAX_FRAMES,
-    MAX_CHUNK_FRAMES, MIN_CHUNK_FRAMES,
+    SynthesisRequest, Voice, DEFAULT_COMPOSE_PAUSE_S, DEFAULT_MAX_FRAMES, MAX_CHUNK_FRAMES,
+    MIN_CHUNK_FRAMES,
 };
 
 use crate::cli::CliArgs;

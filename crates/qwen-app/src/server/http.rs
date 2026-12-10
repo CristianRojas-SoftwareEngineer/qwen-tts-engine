@@ -11,9 +11,8 @@ use std::time::{Duration, Instant};
 use qwen_core::config::{effective_language, language_name, SAMPLE_RATE};
 use qwen_core::{SamplingParams, Script};
 use qwen_engine::{
-    encode_wav_bytes, AbortHandle, Delivery, EdgeRampSink, EngineError, MemorySink,
-    PcmWrite, SessionScratch, SynthesisOutput, SynthesisRequest, SynthesisTiming, Synthesizer,
-    Voice,
+    encode_wav_bytes, AbortHandle, Delivery, EdgeRampSink, EngineError, MemorySink, PcmWrite,
+    SessionScratch, SynthesisOutput, SynthesisRequest, SynthesisTiming, Synthesizer, Voice,
 };
 
 use super::validation::ValidatedTtsRequest;
@@ -460,10 +459,7 @@ fn handle_tts_full(
         Delivery::Buffer,
         "compose",
     );
-    let timing_opt = res
-        .as_ref()
-        .ok()
-        .and_then(|o| plain_timing(&script, o));
+    let timing_opt = res.as_ref().ok().and_then(|o| plain_timing(&script, o));
 
     let samples = match res.map(|o| o.samples.unwrap_or_default()) {
         Ok(s) if !s.is_empty() => s,
@@ -512,10 +508,7 @@ fn handle_tts_stream(
         Delivery::Stream(&mut chunk_sink),
         "compose stream",
     );
-    let timing_opt = res
-        .as_ref()
-        .ok()
-        .and_then(|o| plain_timing(&script, o));
+    let timing_opt = res.as_ref().ok().and_then(|o| plain_timing(&script, o));
     let gen_res = res.map(|_| ());
 
     let total_samples = chunk_sink.total_samples();
@@ -623,7 +616,8 @@ mod tests {
             let addr = listener.local_addr().unwrap();
             let client_t = std::thread::spawn(move || {
                 let mut c = TcpStream::connect(addr).unwrap();
-                let head = b"POST /v1/tts HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4194304\r\n\r\n";
+                let head =
+                    b"POST /v1/tts HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4194304\r\n\r\n";
                 let _ = c.write_all(head);
                 let _ = c.write_all(&vec![b'a'; 4 * 1024 * 1024]);
                 let mut resp = Vec::new();
@@ -633,7 +627,10 @@ mod tests {
             let (mut srv, _) = listener.accept().unwrap();
             let res = read_http_request(&mut srv);
             assert!(matches!(res, ReadHttpResult::TooLarge));
-            reject_unread_request(&mut srv, "el cuerpo de la petición excede el límite de 1 MiB");
+            reject_unread_request(
+                &mut srv,
+                "el cuerpo de la petición excede el límite de 1 MiB",
+            );
             drop(srv);
             let resp = client_t.join().unwrap();
             if resp.contains("400 Bad Request") {

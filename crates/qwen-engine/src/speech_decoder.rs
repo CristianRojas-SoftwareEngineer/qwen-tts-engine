@@ -4,17 +4,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use qwen_core::config::{
-    CODEBOOK_DIM, DEC_CODEBOOK_DIM, DEC_HEAD_DIM, DEC_HIDDEN_SIZE,
-    DEC_INTERMEDIATE_SIZE, DEC_LATENT_DIM, DEC_NUM_HEADS, DEC_NUM_LAYERS, DEC_RMS_NORM_EPS,
-    DEC_SLIDING_WINDOW, DEC_UPSAMPLE_CHANNELS, DEC_UPSAMPLE_RATES, NUM_CODEBOOKS,
+    CODEBOOK_DIM, DEC_CODEBOOK_DIM, DEC_HEAD_DIM, DEC_HIDDEN_SIZE, DEC_INTERMEDIATE_SIZE,
+    DEC_LATENT_DIM, DEC_NUM_HEADS, DEC_NUM_LAYERS, DEC_RMS_NORM_EPS, DEC_SLIDING_WINDOW,
+    DEC_UPSAMPLE_CHANNELS, DEC_UPSAMPLE_RATES, NUM_CODEBOOKS,
 };
 use qwen_kernels::quant::erff;
 use qwen_kernels::{AlignedBuf, ComputeRuntime, Transpose};
 
 use crate::error::EngineError;
-use crate::model::{
-    DecoderWorkspace, SdConvNeXtWeights, SdStreamState, SpeechDecoderWeights,
-};
+use crate::model::{DecoderWorkspace, SdConvNeXtWeights, SdStreamState, SpeechDecoderWeights};
 
 const SD_TILE_BYTES: usize = 256 * 1024;
 /// Primer bloque de upsample que el *streaming* procesa por tiles de `SD_TILE_BYTES`.
@@ -284,9 +282,8 @@ fn add_residual_scaled(
 fn cs_save_tail(tail: &mut [f32], input: &[f32], in_ch: usize, len: usize, tail_cols: usize) {
     if len >= tail_cols {
         for ic in 0..in_ch {
-            tail[ic * tail_cols..(ic + 1) * tail_cols].copy_from_slice(
-                &input[ic * len + (len - tail_cols)..ic * len + len],
-            );
+            tail[ic * tail_cols..(ic + 1) * tail_cols]
+                .copy_from_slice(&input[ic * len + (len - tail_cols)..ic * len + len]);
         }
     } else {
         let keep = tail_cols - len;
@@ -558,11 +555,7 @@ fn cs_res_tiled(
                 &res_blk.snake1_alpha,
                 &res_blk.snake1_beta,
             );
-            let free_buf = if cur_slot == 0 {
-                &mut ws.b
-            } else {
-                &mut ws.a
-            };
+            let free_buf = if cur_slot == 0 { &mut ws.b } else { &mut ws.a };
             cs_conv1d_im2col(
                 runtime,
                 &mut ws.ext,
@@ -929,7 +922,8 @@ pub fn speech_decoder_decode_streaming(
     st.vq_pad_valid = true;
 
     if st.tmp_pre_conv_out.len() < DEC_LATENT_DIM * conv_in_len {
-        st.tmp_pre_conv_out.resize(DEC_LATENT_DIM * conv_in_len, 0.0);
+        st.tmp_pre_conv_out
+            .resize(DEC_LATENT_DIM * conv_in_len, 0.0);
     }
     let pre_conv_out = &mut st.tmp_pre_conv_out[..DEC_LATENT_DIM * conv_in_len];
     causal_conv1d(
@@ -1016,8 +1010,10 @@ pub fn speech_decoder_decode_streaming(
         st.tmp_ffn_down.resize(new_frames * DEC_HIDDEN_SIZE, 0.0);
     }
     if st.tmp_ffn_gate.len() < new_frames * DEC_INTERMEDIATE_SIZE {
-        st.tmp_ffn_gate.resize(new_frames * DEC_INTERMEDIATE_SIZE, 0.0);
-        st.tmp_ffn_up.resize(new_frames * DEC_INTERMEDIATE_SIZE, 0.0);
+        st.tmp_ffn_gate
+            .resize(new_frames * DEC_INTERMEDIATE_SIZE, 0.0);
+        st.tmp_ffn_up
+            .resize(new_frames * DEC_INTERMEDIATE_SIZE, 0.0);
     }
     let q = &mut st.tmp_q[..new_frames * qkv_dim];
     let new_k = &mut st.tmp_new_k[..new_frames * qkv_dim];

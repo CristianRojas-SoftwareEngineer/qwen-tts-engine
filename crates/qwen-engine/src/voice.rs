@@ -89,10 +89,7 @@ impl Voice {
             .to_string();
         let voice = Self::from_qvoice(qv, name);
         if !silent {
-            eprintln!(
-                "Clonación de voz: .qvoice cargado desde {}",
-                path.display()
-            );
+            eprintln!("Clonación de voz: .qvoice cargado desde {}", path.display());
         }
         Ok(voice)
     }
@@ -222,8 +219,7 @@ mod tests {
         let mut mel = vec![0.0f32; n_frames * MEL_DIM];
         for j in 0..n_frames {
             for d in 0..MEL_DIM {
-                mel[j * MEL_DIM + d] =
-                    (((j * 37 + d * 11) % 13) as f32) * 0.31 - 1.7;
+                mel[j * MEL_DIM + d] = (((j * 37 + d * 11) % 13) as f32) * 0.31 - 1.7;
             }
         }
         let (out, out_frames) = compress_mel_frames(&mel, n_frames, 1.5);
@@ -245,6 +241,4 @@ mod tests {
         }
         assert_eq!(compress_mel_frames(&[], 0, 1.5), (Vec::new(), 0));
     }
-
 }
-

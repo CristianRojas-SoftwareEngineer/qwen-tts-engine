@@ -30,7 +30,9 @@ use serde_json::{json, Value};
 // ---------------------------------------------------------------------------
 
 fn repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
 }
 
 fn model_dir() -> PathBuf {
@@ -153,20 +155,32 @@ fn invalid_host_exits_1_quickly() {
 #[test]
 fn serve_port_zero_exits_1() {
     let model = model_arg();
-    let (code, _) = run(&["-d", &model, "--serve", "0"], &[], Duration::from_secs(30));
+    let (code, _) = run(
+        &["-d", &model, "--serve", "0"],
+        &[],
+        Duration::from_secs(30),
+    );
     assert_eq!(code, Some(1));
 }
 
 #[test]
 fn invalid_kernels_value_exits_1() {
-    let (code, _) = run(&["--caps"], &[("QWEN_KERNELS", "otro")], Duration::from_secs(60));
+    let (code, _) = run(
+        &["--caps"],
+        &[("QWEN_KERNELS", "otro")],
+        Duration::from_secs(60),
+    );
     assert_eq!(code, Some(1));
 }
 
 #[test]
 fn valid_kernels_values_exit_0() {
     for value in ["auto", "scalar"] {
-        let (code, _) = run(&["--caps"], &[("QWEN_KERNELS", value)], Duration::from_secs(60));
+        let (code, _) = run(
+            &["--caps"],
+            &[("QWEN_KERNELS", value)],
+            Duration::from_secs(60),
+        );
         assert_eq!(code, Some(0), "QWEN_KERNELS={value}");
     }
 }
@@ -176,7 +190,14 @@ fn ref_audio_with_load_voice_exits_1() {
     let model = model_arg();
     let (code, _) = run(
         &[
-            "-d", &model, "--text", "x", "--ref-audio", "a.wav", "--load-voice", "b.qvoice",
+            "-d",
+            &model,
+            "--text",
+            "x",
+            "--ref-audio",
+            "a.wav",
+            "--load-voice",
+            "b.qvoice",
         ],
         &[],
         Duration::from_secs(30),
@@ -229,7 +250,11 @@ fn parse_wav(bytes: &[u8]) -> Wav {
         let size = u32::from_le_bytes(bytes[pos + 4..pos + 8].try_into().unwrap()) as usize;
         let body = pos + 8;
         if id == b"fmt " {
-            assert_eq!(u16::from_le_bytes([bytes[body], bytes[body + 1]]), 1, "no es PCM");
+            assert_eq!(
+                u16::from_le_bytes([bytes[body], bytes[body + 1]]),
+                1,
+                "no es PCM"
+            );
             channels = u16::from_le_bytes([bytes[body + 2], bytes[body + 3]]);
             rate = u32::from_le_bytes(bytes[body + 4..body + 8].try_into().unwrap());
             bits = u16::from_le_bytes([bytes[body + 14], bytes[body + 15]]);
@@ -353,7 +378,9 @@ fn parse_response(raw: &[u8]) -> HttpResponse {
 /// Envía una petición cruda, lee hasta EOF y la interpreta. No cierra la mitad de escritura.
 fn exchange(port: u16, request: &[u8]) -> HttpResponse {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("no se pudo conectar");
-    stream.set_read_timeout(Some(Duration::from_secs(180))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(180)))
+        .unwrap();
     let _ = stream.write_all(request);
     let mut raw = Vec::new();
     let _ = stream.read_to_end(&mut raw);
@@ -392,7 +419,10 @@ fn assert_json_error(resp: &HttpResponse, status: u16, caso: &str) {
     );
     let value: Value =
         serde_json::from_slice(&resp.body).unwrap_or_else(|_| panic!("{caso}: cuerpo no es JSON"));
-    assert!(value["error"].is_string(), "{caso}: falta `error` de tipo cadena");
+    assert!(
+        value["error"].is_string(),
+        "{caso}: falta `error` de tipo cadena"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -415,11 +445,7 @@ impl Server {
         cmd.stdin(Stdio::piped());
         let mut child = cmd.spawn().expect("no se pudo lanzar el servidor");
         let stdin = child.stdin.take();
-        Server {
-            child,
-            stdin,
-            port,
-        }
+        Server { child, stdin, port }
     }
 
     /// Sondea `/v1/health` cada 250 ms, con un tope de 120 s.
@@ -432,14 +458,16 @@ impl Server {
             if started.elapsed() > Duration::from_secs(120) {
                 panic!("el servidor no respondió a /v1/health en 120 s");
             }
-            if let Ok(mut s) =
-                TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_secs(1))
-            {
+            if let Ok(mut s) = TcpStream::connect_timeout(
+                &([127, 0, 0, 1], self.port).into(),
+                Duration::from_secs(1),
+            ) {
                 s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
                 let _ = s.write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n");
                 let mut raw = Vec::new();
                 let _ = s.read_to_end(&mut raw);
-                if find_subslice(&raw, b"\r\n\r\n").is_some() && parse_response(&raw).status == 200 {
+                if find_subslice(&raw, b"\r\n\r\n").is_some() && parse_response(&raw).status == 200
+                {
                     return;
                 }
             }
@@ -480,7 +508,10 @@ fn medium_text() -> String {
 fn contract_with_model() {
     if !model_dir().join("config.json").exists() {
         if std::env::var("QWEN_TTS_REQUIRE_MODEL").as_deref() == Ok("1") {
-            panic!("falta el modelo en {} y QWEN_TTS_REQUIRE_MODEL=1", model_dir().display());
+            panic!(
+                "falta el modelo en {} y QWEN_TTS_REQUIRE_MODEL=1",
+                model_dir().display()
+            );
         }
         eprintln!("Se omite contract_with_model (falta el modelo)");
         return;
@@ -537,7 +568,10 @@ fn contract_with_model() {
             Duration::from_secs(30),
         );
         assert_eq!(code, Some(1), "referencia {nombre}");
-        assert!(elapsed < Duration::from_secs(2), "referencia {nombre}: tardó {elapsed:?}");
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "referencia {nombre}: tardó {elapsed:?}"
+        );
         assert!(!out.exists(), "referencia {nombre}: no debe dejar archivo");
     }
 
@@ -563,7 +597,11 @@ fn contract_with_model() {
     let qvoice = fs::read(&voice_ok).expect("el clonado no dejó el .qvoice");
     assert_eq!(qvoice.len(), 4116);
     assert_eq!(&qvoice[0..4], b"QVCE");
-    assert_eq!(u32::from_le_bytes(qvoice[4..8].try_into().unwrap()), 7, "version");
+    assert_eq!(
+        u32::from_le_bytes(qvoice[4..8].try_into().unwrap()),
+        7,
+        "version"
+    );
     assert_eq!(
         u32::from_le_bytes(qvoice[4108..4112].try_into().unwrap()),
         0,
@@ -612,10 +650,14 @@ fn contract_with_model() {
     let voices = get(port, "/v1/voices");
     assert_eq!(voices.status, 200);
     let voices_json: Value = serde_json::from_slice(&voices.body).unwrap();
-    let list = voices_json["voices"].as_array().expect("`voices` no es una lista");
+    let list = voices_json["voices"]
+        .as_array()
+        .expect("`voices` no es una lista");
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["name"], "default");
-    assert!(list[0].get("language").is_some_and(|l| l.is_string() || l.is_null()));
+    assert!(list[0]
+        .get("language")
+        .is_some_and(|l| l.is_string() || l.is_null()));
     assert_eq!(list[0]["language"], "Spanish");
 
     assert_json_error(&get(port, "/v1/no-existe"), 404, "ruta desconocida");
@@ -635,23 +677,67 @@ fn contract_with_model() {
 
     // 7. Peticiones inválidas: 400 con `error` de tipo cadena y JSON.
     let casos: Vec<(&str, &str, Value)> = vec![
-        ("campo desconocido", "/v1/tts", json!({"text": "Hola.", "speaker": "x"})),
-        ("idioma desconocido", "/v1/tts", json!({"text": "Hola.", "language": "Klingon"})),
+        (
+            "campo desconocido",
+            "/v1/tts",
+            json!({"text": "Hola.", "speaker": "x"}),
+        ),
+        (
+            "idioma desconocido",
+            "/v1/tts",
+            json!({"text": "Hola.", "language": "Klingon"}),
+        ),
         ("texto vacío", "/v1/tts", json!({"text": ""})),
-        ("texto de 8193 bytes", "/v1/tts", json!({"text": "a".repeat(8193)})),
-        ("voz distinta de la de arranque", "/v1/tts", json!({"text": "Hola.", "voice": "otra"})),
-        ("temperature fuera de rango", "/v1/tts", json!({"text": "Hola.", "temperature": 5.0})),
-        ("top_k fuera de rango", "/v1/tts", json!({"text": "Hola.", "top_k": 99999})),
-        ("seed mayor que u32::MAX", "/v1/tts", json!({"text": "Hola.", "seed": 4294967296u64})),
-        ("rate fuera de rango en el stream", "/v1/tts/stream", json!({"text": "Hola.", "rate": 9.0})),
-        ("chunk_frames no admitido en /v1/tts", "/v1/tts", json!({"text": "Hola.", "chunk_frames": 10})),
-        ("temperature fuera de rango en el stream", "/v1/tts/stream", json!({"text": "Hola.", "temperature": -1.0})),
+        (
+            "texto de 8193 bytes",
+            "/v1/tts",
+            json!({"text": "a".repeat(8193)}),
+        ),
+        (
+            "voz distinta de la de arranque",
+            "/v1/tts",
+            json!({"text": "Hola.", "voice": "otra"}),
+        ),
+        (
+            "temperature fuera de rango",
+            "/v1/tts",
+            json!({"text": "Hola.", "temperature": 5.0}),
+        ),
+        (
+            "top_k fuera de rango",
+            "/v1/tts",
+            json!({"text": "Hola.", "top_k": 99999}),
+        ),
+        (
+            "seed mayor que u32::MAX",
+            "/v1/tts",
+            json!({"text": "Hola.", "seed": 4294967296u64}),
+        ),
+        (
+            "rate fuera de rango en el stream",
+            "/v1/tts/stream",
+            json!({"text": "Hola.", "rate": 9.0}),
+        ),
+        (
+            "chunk_frames no admitido en /v1/tts",
+            "/v1/tts",
+            json!({"text": "Hola.", "chunk_frames": 10}),
+        ),
+        (
+            "temperature fuera de rango en el stream",
+            "/v1/tts/stream",
+            json!({"text": "Hola.", "temperature": -1.0}),
+        ),
     ];
     for (caso, path, body) in &casos {
         assert_json_error(&post(port, path, body), 400, caso);
     }
     assert_json_error(&post_raw(port, "/v1/tts", "{"), 400, "JSON inválido");
-    assert_json_error(&post_raw(port, "/v1/tts", "[1,2]"), 400, "JSON que no es un objeto");
+    assert_json_error(
+        &post_raw(port, "/v1/tts", "[1,2]"),
+        400,
+        "JSON que no es un objeto",
+    );
     assert_json_error(
         &exchange(
             port,
@@ -665,11 +751,19 @@ fn contract_with_model() {
         b"POST /v1/tts HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4194304\r\n\r\n".to_vec();
     grande.extend(std::iter::repeat_n(b'a', 4 * 1024 * 1024));
     for intento in 0..3 {
-        assert_json_error(&exchange(port, &grande), 400, &format!("cuerpo de 4 MiB, intento {intento}"));
+        assert_json_error(
+            &exchange(port, &grande),
+            400,
+            &format!("cuerpo de 4 MiB, intento {intento}"),
+        );
     }
 
     // 8. `/v1/tts/stream` completo.
-    let stream = post(port, "/v1/tts/stream", &json!({"text": "Hola, mundo.", "seed": 4}));
+    let stream = post(
+        port,
+        "/v1/tts/stream",
+        &json!({"text": "Hola, mundo.", "seed": 4}),
+    );
     assert_eq!(stream.status, 200);
     assert_eq!(stream.header("transfer-encoding"), Some("chunked"));
     assert_eq!(stream.header("content-type"), Some("audio/pcm"));
@@ -686,7 +780,10 @@ fn contract_with_model() {
     // 9. Texto solo de pausas: el stream termina sin terminador y /v1/tts responde 500.
     let pausas_stream = post(port, "/v1/tts/stream", &json!({"text": "[pause:1]"}));
     assert_eq!(pausas_stream.status, 200);
-    assert!(!pausas_stream.terminated, "el stream fallido no debe llevar terminador");
+    assert!(
+        !pausas_stream.terminated,
+        "el stream fallido no debe llevar terminador"
+    );
     assert_json_error(
         &post(port, "/v1/tts", &json!({"text": "[pause:1]"})),
         500,
@@ -701,8 +798,15 @@ fn contract_with_model() {
     assert_eq!(wav_marcado.status, 200);
     assert_eq!(wav_marcado.header("content-type"), Some("audio/wav"));
     let wav_parsed = parse_wav(&wav_marcado.body);
-    assert_eq!((wav_parsed.channels, wav_parsed.rate, wav_parsed.bits), (1, 24000, 16));
-    assert_eq!(wav_marcado.body.len(), 44 + wav_parsed.pcm.len(), "cabecera WAV de 44 bytes");
+    assert_eq!(
+        (wav_parsed.channels, wav_parsed.rate, wav_parsed.bits),
+        (1, 24000, 16)
+    );
+    assert_eq!(
+        wav_marcado.body.len(),
+        44 + wav_parsed.pcm.len(),
+        "cabecera WAV de 44 bytes"
+    );
     assert_eq!(
         stream_marcado.chunked_pcm(),
         wav_marcado.body[44..],
@@ -748,7 +852,10 @@ fn contract_with_model() {
             t.elapsed()
         );
         let despues = post(port, "/v1/tts/stream", &json!({"text": "Hola.", "seed": 4}));
-        assert!(despues.terminated, "la síntesis posterior no terminó con terminador");
+        assert!(
+            despues.terminated,
+            "la síntesis posterior no terminó con terminador"
+        );
     }
 
     // 12. Determinismo: la misma semilla da los mismos bytes.
@@ -774,8 +881,10 @@ fn contract_with_model() {
             "la primera síntesis terminó antes de probar la espera"
         );
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s.write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
-        s.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        s.write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
         let mut buf = [0u8; 1024];
         let respuesta_inmediata = matches!(s.read(&mut buf), Ok(n) if n > 0);
         assert!(

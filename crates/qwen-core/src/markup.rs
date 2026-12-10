@@ -115,19 +115,84 @@ struct ComposeMacro {
 }
 
 const COMPOSE_MACROS: &[ComposeMacro] = &[
-    ComposeMacro { tag: "ahh", text: "Haaa...", rate: 0.90, volume: 0.70 },
-    ComposeMacro { tag: "relief", text: "Haaa...", rate: 0.90, volume: 0.70 },
-    ComposeMacro { tag: "phew", text: "Uao...", rate: 1.00, volume: 0.82 },
-    ComposeMacro { tag: "hmm", text: "Hmmm...", rate: 0.88, volume: 0.65 },
-    ComposeMacro { tag: "hmpf", text: "Hmpf...", rate: 1.00, volume: 0.75 },
-    ComposeMacro { tag: "mah", text: "Mah...", rate: 0.95, volume: 0.78 },
-    ComposeMacro { tag: "uhm", text: "Uhm...", rate: 0.95, volume: 0.72 },
-    ComposeMacro { tag: "haha", text: "Haha!", rate: 1.00, volume: 0.80 },
-    ComposeMacro { tag: "heh", text: "Hehhh...", rate: 0.95, volume: 0.70 },
-    ComposeMacro { tag: "ouch", text: "Ouch!", rate: 1.00, volume: 0.85 },
-    ComposeMacro { tag: "ahi", text: "Ahi!", rate: 1.00, volume: 0.85 },
-    ComposeMacro { tag: "huff", text: "Uff...", rate: 1.00, volume: 0.78 },
-    ComposeMacro { tag: "ugh", text: "Ugh...", rate: 1.00, volume: 0.78 },
+    ComposeMacro {
+        tag: "ahh",
+        text: "Haaa...",
+        rate: 0.90,
+        volume: 0.70,
+    },
+    ComposeMacro {
+        tag: "relief",
+        text: "Haaa...",
+        rate: 0.90,
+        volume: 0.70,
+    },
+    ComposeMacro {
+        tag: "phew",
+        text: "Uao...",
+        rate: 1.00,
+        volume: 0.82,
+    },
+    ComposeMacro {
+        tag: "hmm",
+        text: "Hmmm...",
+        rate: 0.88,
+        volume: 0.65,
+    },
+    ComposeMacro {
+        tag: "hmpf",
+        text: "Hmpf...",
+        rate: 1.00,
+        volume: 0.75,
+    },
+    ComposeMacro {
+        tag: "mah",
+        text: "Mah...",
+        rate: 0.95,
+        volume: 0.78,
+    },
+    ComposeMacro {
+        tag: "uhm",
+        text: "Uhm...",
+        rate: 0.95,
+        volume: 0.72,
+    },
+    ComposeMacro {
+        tag: "haha",
+        text: "Haha!",
+        rate: 1.00,
+        volume: 0.80,
+    },
+    ComposeMacro {
+        tag: "heh",
+        text: "Hehhh...",
+        rate: 0.95,
+        volume: 0.70,
+    },
+    ComposeMacro {
+        tag: "ouch",
+        text: "Ouch!",
+        rate: 1.00,
+        volume: 0.85,
+    },
+    ComposeMacro {
+        tag: "ahi",
+        text: "Ahi!",
+        rate: 1.00,
+        volume: 0.85,
+    },
+    ComposeMacro {
+        tag: "huff",
+        text: "Uff...",
+        rate: 1.00,
+        volume: 0.78,
+    },
+    ComposeMacro {
+        tag: "ugh",
+        text: "Ugh...",
+        rate: 1.00,
+        volume: 0.78,
+    },
 ];
 
 pub struct MarkupPlanner;
@@ -291,9 +356,13 @@ mod tests {
         let Script::Spans(spans) = mix else {
             panic!("se esperaba Spans");
         };
-        assert!(spans
-            .iter()
-            .any(|s| matches!(s, SpanSpec::Utterance { is_filler: true, .. })));
+        assert!(spans.iter().any(|s| matches!(
+            s,
+            SpanSpec::Utterance {
+                is_filler: true,
+                ..
+            }
+        )));
         assert!(spans.iter().any(|s| matches!(s, SpanSpec::Pause { .. })));
     }
 

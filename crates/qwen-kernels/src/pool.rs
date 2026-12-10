@@ -119,7 +119,10 @@ fn wait_workers_complete(inner: &PoolInner, actual_workers: usize) {
         let mut guard = inner.mtx.lock().unwrap_or_else(|e| e.into_inner());
         guard.main_sleeping = true;
         while inner.completed.load(Ordering::Acquire) != actual_workers {
-            guard = inner.complete.wait(guard).unwrap_or_else(|e| e.into_inner());
+            guard = inner
+                .complete
+                .wait(guard)
+                .unwrap_or_else(|e| e.into_inner());
         }
         guard.main_sleeping = false;
     }
@@ -258,7 +261,11 @@ impl ComputePool {
         let caller = catch_unwind(AssertUnwindSafe(|| run_chunks(job)));
         wait_workers_complete(inner, actual_workers);
         let worker = if inner.worker_panicked.swap(false, Ordering::Acquire) {
-            inner.worker_panic.lock().unwrap_or_else(|e| e.into_inner()).take()
+            inner
+                .worker_panic
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
         } else {
             None
         };
@@ -300,14 +307,18 @@ fn worker_main(inner: Arc<PoolInner>, mut seen: u64) {
         if inner.generation.load(Ordering::Acquire) == seen && !inner.stop.load(Ordering::Acquire) {
             let mut guard = inner.mtx.lock().unwrap_or_else(|e| e.into_inner());
             guard.sleeping += 1;
-            inner.sleeping_atomic.store(guard.sleeping, Ordering::SeqCst);
+            inner
+                .sleeping_atomic
+                .store(guard.sleeping, Ordering::SeqCst);
             while !inner.stop.load(Ordering::SeqCst)
                 && inner.generation.load(Ordering::SeqCst) == seen
             {
                 guard = inner.wake.wait(guard).unwrap_or_else(|e| e.into_inner());
             }
             guard.sleeping -= 1;
-            inner.sleeping_atomic.store(guard.sleeping, Ordering::SeqCst);
+            inner
+                .sleeping_atomic
+                .store(guard.sleeping, Ordering::SeqCst);
         }
 
         if inner.stop.load(Ordering::Acquire) {

@@ -52,14 +52,7 @@ fn load_model(runtime: &ComputeRuntime) -> Option<Model06B> {
     if !model_dir.exists() {
         return None;
     }
-    Some(
-        Model06B::load(
-            &model_dir,
-            runtime,
-            true,
-        )
-        .unwrap(),
-    )
+    Some(Model06B::load(&model_dir, runtime, true).unwrap())
 }
 
 /// Un perfil `.qvoice` en memoria con un x-vector determinista.
@@ -219,11 +212,7 @@ fn test_buffer_and_stream_deliver_same_pcm_and_clone_bytes() {
     );
 
     // Buffer frente a Stream: mismos bytes PCM en texto plano, con voz clonada y marcado
-    let cloned_voice = Voice::load(
-        &qv_path,
-        true,
-    )
-    .unwrap();
+    let cloned_voice = Voice::load(&qv_path, true).unwrap();
     let marked = plan_script("Hola. [pause:0.3] Adiós.", MarkupMode::Auto);
     assert!(matches!(marked, Script::Spans(_)));
     let cases = [
@@ -339,7 +328,13 @@ fn test_plain_and_single_span_equivalence_with_rate() {
                 let shared = Arc::new(Mutex::new(Vec::<u8>::new()));
                 let mut sink = EdgeRampSink::new(SharedBuf(Arc::clone(&shared)));
                 let out = synth
-                    .synthesize(&mut scratch, &req, &abort, $script, Delivery::Stream(&mut sink))
+                    .synthesize(
+                        &mut scratch,
+                        &req,
+                        &abort,
+                        $script,
+                        Delivery::Stream(&mut sink),
+                    )
                     .unwrap();
                 let pcm = shared.lock().unwrap().clone();
                 (pcm, out.timing.samples_produced)

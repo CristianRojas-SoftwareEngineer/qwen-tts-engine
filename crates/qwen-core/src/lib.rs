@@ -17,9 +17,7 @@ pub mod tokenizer;
 
 pub use config::validate_model_config;
 pub use error::CoreError;
-pub use markup::{
-    plan_script, resolve_sampling, MarkupMode, MarkupPlanner, Script, SpanSpec,
-};
+pub use markup::{plan_script, resolve_sampling, MarkupMode, MarkupPlanner, Script, SpanSpec};
 pub use mmap_store::{Bf16Ref, F32Ref, MmapStore};
 pub use qvoice::QVoiceFile;
 pub use sampling::{LcgRng, Sampler, SamplingParams, SeedChoice};

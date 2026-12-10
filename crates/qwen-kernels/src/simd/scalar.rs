@@ -6,9 +6,7 @@
 //! Implementación escalar de referencia: ruta completa en x86 sin AVX2, entradas aún sin portar a NEON
 //! en ARM64 y control para comparar rutas (`QWEN_KERNELS=scalar`).
 
-use crate::quant::{
-    bf16_to_f32, f16_to_f32, quantize_act_int8_scalar, Q4_0Block, Q4_0_BLOCK_SIZE,
-};
+use crate::quant::{bf16_to_f32, f16_to_f32, quantize_act_int8_scalar, Q4_0Block, Q4_0_BLOCK_SIZE};
 
 #[inline]
 pub fn quantize_act_int8(qx: &mut [i8], x: &[f32]) -> f32 {
@@ -236,8 +234,10 @@ pub fn causal_attention_f32_heads(
             o_row.fill(0.0);
 
             for j in k_start..k_end {
-                let k_row = &k[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
-                let v_row = &v[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
+                let k_row =
+                    &k[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
+                let v_row =
+                    &v[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
                 let mut score = 0.0f32;
                 for d in 0..head_dim {
                     score += q_row[d] * k_row[d];
@@ -333,10 +333,8 @@ pub(crate) unsafe fn causal_attention_bf16kv_heads_ptr(
         let kv_h = h / heads_per_kv;
         for i in 0..seq_q {
             let q_row = &q[i * q_hidden + h * head_dim..i * q_hidden + (h + 1) * head_dim];
-            let o_row = std::slice::from_raw_parts_mut(
-                out_ptr.add(i * q_hidden + h * head_dim),
-                head_dim,
-            );
+            let o_row =
+                std::slice::from_raw_parts_mut(out_ptr.add(i * q_hidden + h * head_dim), head_dim);
             let k_end = (q_offset + i + 1).min(seq_k);
 
             let mut max_score = -1e30f32;
@@ -344,8 +342,10 @@ pub(crate) unsafe fn causal_attention_bf16kv_heads_ptr(
             o_row.fill(0.0);
 
             for j in 0..k_end {
-                let k_row = &k_bf16[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
-                let v_row = &v_bf16[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
+                let k_row =
+                    &k_bf16[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
+                let v_row =
+                    &v_bf16[j * kv_hidden + kv_h * head_dim..j * kv_hidden + (kv_h + 1) * head_dim];
                 let mut score = 0.0f32;
                 for d in 0..head_dim {
                     score += q_row[d] * bf16_to_f32(k_row[d]);

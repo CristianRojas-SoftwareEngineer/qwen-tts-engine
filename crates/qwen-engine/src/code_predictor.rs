@@ -44,8 +44,22 @@ fn cp_step2(runtime: &ComputeRuntime, model: &Model06B, scratch: &mut SessionScr
     let swiglu_tmp = &mut scratch.talker_bufs.swiglu_tmp[..CP_INTERMEDIATE_SIZE];
 
     for (layer_idx, l) in model.cp.layers.iter().enumerate() {
-        d.rms_norm(&mut cb.p2_xn0, &cb.dec_x, &l.input_norm, 1, CP_HIDDEN_SIZE, eps);
-        d.rms_norm(&mut cb.p2_xn1, &cb.x1in, &l.input_norm, 1, CP_HIDDEN_SIZE, eps);
+        d.rms_norm(
+            &mut cb.p2_xn0,
+            &cb.dec_x,
+            &l.input_norm,
+            1,
+            CP_HIDDEN_SIZE,
+            eps,
+        );
+        d.rms_norm(
+            &mut cb.p2_xn1,
+            &cb.x1in,
+            &l.input_norm,
+            1,
+            CP_HIDDEN_SIZE,
+            eps,
+        );
         cp_ilv2(&mut cb.p2_x2, &cb.p2_xn0, &cb.p2_xn1, CP_HIDDEN_SIZE);
 
         d.matmat_int8(
@@ -86,7 +100,14 @@ fn cp_step2(runtime: &ComputeRuntime, model: &Model06B, scratch: &mut SessionScr
             cp_dcol2(&mut cb.dec_v, &cb.p2_v2, CP_KV_DIM, p);
 
             d.rms_norm_per_head(&mut cb.dec_q, &l.q_norm, 1, CP_NUM_HEADS, CP_HEAD_DIM, eps);
-            d.rms_norm_per_head(&mut cb.dec_k, &l.k_norm, 1, CP_NUM_KV_HEADS, CP_HEAD_DIM, eps);
+            d.rms_norm_per_head(
+                &mut cb.dec_k,
+                &l.k_norm,
+                1,
+                CP_NUM_KV_HEADS,
+                CP_HEAD_DIM,
+                eps,
+            );
 
             d.apply_rope_neox_inplace(
                 &mut cb.dec_q,
@@ -258,7 +279,14 @@ fn cp_transformer_step(
         );
 
         d.rms_norm_per_head(&mut cb.dec_q, &l.q_norm, 1, CP_NUM_HEADS, CP_HEAD_DIM, eps);
-        d.rms_norm_per_head(&mut cb.dec_k, &l.k_norm, 1, CP_NUM_KV_HEADS, CP_HEAD_DIM, eps);
+        d.rms_norm_per_head(
+            &mut cb.dec_k,
+            &l.k_norm,
+            1,
+            CP_NUM_KV_HEADS,
+            CP_HEAD_DIM,
+            eps,
+        );
 
         d.apply_rope_neox_inplace(
             &mut cb.dec_q,
@@ -445,23 +473,19 @@ pub fn cp_predict(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use qwen_core::config::CODEBOOK_SIZE;
+    use std::path::PathBuf;
 
     /// Carga `models/qwen3-tts-0.6b-base`; `None` (y la prueba se omite) si el modelo no está.
     fn load_model() -> Option<(ComputeRuntime, Model06B)> {
-        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../models/qwen3-tts-0.6b-base");
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../models/qwen3-tts-0.6b-base");
         if !dir.exists() {
             eprintln!("Se omite la prueba: falta el modelo en {}", dir.display());
             return None;
         }
         let runtime = ComputeRuntime::new(Some(4));
-        let model = Model06B::load(
-            &dir,
-            &runtime,
-            true,
-        )
-        .expect("carga del modelo");
+        let model = Model06B::load(&dir, &runtime, true).expect("carga del modelo");
         Some((runtime, model))
     }
 
@@ -558,7 +582,9 @@ mod tests {
 
     #[test]
     fn step2_equals_two_steps_at_arbitrary_pos() {
-        let Some((runtime, model)) = load_model() else { return };
+        let Some((runtime, model)) = load_model() else {
+            return;
+        };
         let d = runtime.dispatch;
         for pos in [2usize, 9] {
             let mut rng = Lcg(0xABCD_0000 + pos as u32);
@@ -591,7 +617,9 @@ mod tests {
 
     #[test]
     fn rejection_rollback_is_exact() {
-        let Some((runtime, model)) = load_model() else { return };
+        let Some((runtime, model)) = load_model() else {
+            return;
+        };
         let d = runtime.dispatch;
         let pos = 9usize;
         let mut rng = Lcg(0x5EED_0001);
@@ -676,7 +704,9 @@ mod tests {
 
     #[test]
     fn cp_predict_matches_sequential_reference() {
-        let Some((runtime, model)) = load_model() else { return };
+        let Some((runtime, model)) = load_model() else {
+            return;
+        };
         let mut rng = Lcg(0xC0DE_1234);
         let (mut total_hits, mut total_guesses) = (0usize, 0usize);
         for pair in 0..16 {
@@ -688,14 +718,7 @@ mod tests {
 
             let mut scratch = SessionScratch::new();
             let mut got = [0i32; 15];
-            cp_predict(
-                &runtime,
-                &model,
-                &mut scratch,
-                &hidden,
-                code0,
-                &mut got,
-            );
+            cp_predict(&runtime, &model, &mut scratch, &hidden, code0, &mut got);
             assert_eq!(got, expected, "par {pair}: códigos distintos");
         }
         eprintln!("K1TEST aciertos posibles: {total_hits} de {total_guesses} adivinanzas");

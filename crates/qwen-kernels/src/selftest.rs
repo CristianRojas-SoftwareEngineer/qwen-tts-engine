@@ -260,7 +260,15 @@ fn selftest_shape_case(
             &x, cols, qd, kvd,
         );
         d.matvec_int8(pool, &mut yc_col[..qd], wq_slice, sq_slice, &x, qd, cols);
-        d.matvec_int8(pool, &mut yc_col[qd..qd + kvd], wk_slice, sk_slice, &x, kvd, cols);
+        d.matvec_int8(
+            pool,
+            &mut yc_col[qd..qd + kvd],
+            wk_slice,
+            sk_slice,
+            &x,
+            kvd,
+            cols,
+        );
         d.matvec_int8(
             pool,
             &mut yc_col[qd + kvd..qd + 2 * kvd],
@@ -415,7 +423,9 @@ fn selftest_simd_vs_scalar_case(
     let name = simd.name();
 
     let x: Vec<f32> = (0..cols * 8).map(|_| rng.next_f()).collect();
-    let wb: Vec<u16> = (0..rows * cols).map(|_| f32_to_bf16_round(rng.next_f())).collect();
+    let wb: Vec<u16> = (0..rows * cols)
+        .map(|_| f32_to_bf16_round(rng.next_f()))
+        .collect();
     let (wi, si) = quantize_bf16_to_int8(&wb, rows, cols);
     let wq = quantize_bf16_to_q4_0(&wb, rows, cols);
     let same_bits = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits());
@@ -437,7 +447,11 @@ fn selftest_simd_vs_scalar_case(
     simd.matvec_q4_0(pool, &mut ya[..rows], &wq, &x, rows, cols);
     sc.matvec_q4_0(pool, &mut yb[..rows], &wq, &x, rows, cols);
     let l2 = rel_l2_f32(&ya[..rows], &yb[..rows]);
-    results.push(("matvec_q4_0".into(), l2 <= Q4_TOL, format!("L2_rel={l2:.2e}")));
+    results.push((
+        "matvec_q4_0".into(),
+        l2 <= Q4_TOL,
+        format!("L2_rel={l2:.2e}"),
+    ));
 
     let (qd, kvd) = (rows / 2, rows / 4);
     let (wiq, wik, wiv) = (
@@ -449,7 +463,22 @@ fn selftest_simd_vs_scalar_case(
     for (d, y) in [(simd, &mut ya), (sc, &mut yb)] {
         let (q, rest) = y.split_at_mut(qd);
         let (k, rest) = rest.split_at_mut(kvd);
-        d.matvec_int8_qkv(pool, q, k, &mut rest[..kvd], wiq, siq, wik, sik, wiv, siv, &x, cols, qd, kvd);
+        d.matvec_int8_qkv(
+            pool,
+            q,
+            k,
+            &mut rest[..kvd],
+            wiq,
+            siq,
+            wik,
+            sik,
+            wiv,
+            siv,
+            &x,
+            cols,
+            qd,
+            kvd,
+        );
     }
     let n = qd + 2 * kvd;
     let ok = same_bits(&ya[..n], &yb[..n]);
@@ -459,7 +488,11 @@ fn selftest_simd_vs_scalar_case(
         simd.matmat_q4_0(pool, &mut ya[..rows * b], &wq, &x, rows, cols, b);
         sc.matmat_q4_0(pool, &mut yb[..rows * b], &wq, &x, rows, cols, b);
         let l2 = rel_l2_f32(&ya[..rows * b], &yb[..rows * b]);
-        results.push((format!("matmat_q4_0(B={b})"), l2 <= Q4_TOL, format!("L2_rel={l2:.2e}")));
+        results.push((
+            format!("matmat_q4_0(B={b})"),
+            l2 <= Q4_TOL,
+            format!("L2_rel={l2:.2e}"),
+        ));
     }
 
     let mut failures = 0usize;
@@ -490,7 +523,8 @@ fn selftest_simd_float_vs_scalar(
     let sc = KernelDispatch::scalar();
     let pool = &rt.pool;
     let name = simd.name();
-    let mut vec_f = |n: usize, scale: f32| (0..n).map(|_| rng.next_f() * scale).collect::<Vec<f32>>();
+    let mut vec_f =
+        |n: usize, scale: f32| (0..n).map(|_| rng.next_f() * scale).collect::<Vec<f32>>();
     let same_bits = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(p, q)| p.to_bits() == q.to_bits());
     let l2 = |what: &str, a: &[f32], b: &[f32]| {
         let e = rel_l2_f32(a, b);
@@ -501,7 +535,10 @@ fn selftest_simd_float_vs_scalar(
     // Cuantización de activaciones (n con resto).
     let x = vec_f(1029, 3.0);
     let (mut qa, mut qb) = (vec![0i8; 1029], vec![0i8; 1029]);
-    let (sa, sb) = (simd.quantize_act_int8(&mut qa, &x), sc.quantize_act_int8(&mut qb, &x));
+    let (sa, sb) = (
+        simd.quantize_act_int8(&mut qa, &x),
+        sc.quantize_act_int8(&mut qb, &x),
+    );
     let ok = qa == qb && sa.to_bits() == sb.to_bits();
     results.push(("quantize_act_int8".into(), ok, "bit a bit".into()));
 
@@ -519,7 +556,11 @@ fn selftest_simd_float_vs_scalar(
     sc.rms_norm_residual(&mut yb[..dim], &mut xb, &res, &w, dim, 1e-6);
     let e = rel_l2_f32(&ya[..dim], &yb[..dim]);
     let ok = same_bits(&xa, &xb) && e <= TOL;
-    results.push(("rms_norm_residual".into(), ok, format!("L2_rel={e:.2e}, suma residual bit a bit")));
+    results.push((
+        "rms_norm_residual".into(),
+        ok,
+        format!("L2_rel={e:.2e}, suma residual bit a bit"),
+    ));
     let (heads, hd) = (16usize, 128usize);
     let x = vec_f(2 * heads * hd, 2.0);
     let (mut xa, mut xb) = (x.clone(), x);
@@ -529,7 +570,10 @@ fn selftest_simd_float_vs_scalar(
 
     // BF16: matvec (filas impares, columnas con resto).
     let (rows, cols) = (257usize, 1027usize);
-    let wb: Vec<u16> = vec_f(rows * cols, 1.0).iter().map(|&v| f32_to_bf16_round(v)).collect();
+    let wb: Vec<u16> = vec_f(rows * cols, 1.0)
+        .iter()
+        .map(|&v| f32_to_bf16_round(v))
+        .collect();
     let x = vec_f(cols * 8, 1.0);
     let (mut ya, mut yb) = (vec![0.0f32; rows * 8], vec![0.0f32; rows * 8]);
     simd.matvec_bf16(pool, &mut ya[..rows], &wb, &x, rows, cols);
@@ -555,16 +599,46 @@ fn selftest_simd_float_vs_scalar(
     }
     let kb: Vec<u16> = k.iter().map(|&f| f32_to_bf16_round(f)).collect();
     let vb: Vec<u16> = v.iter().map(|&f| f32_to_bf16_round(f)).collect();
-    simd.causal_attention_bf16kv(&mut oa, &q, &kb, &vb, seq_q, seq_k, n_heads, n_kv, hd, scale, q_off);
-    sc.causal_attention_bf16kv(&mut ob, &q, &kb, &vb, seq_q, seq_k, n_heads, n_kv, hd, scale, q_off);
+    simd.causal_attention_bf16kv(
+        &mut oa, &q, &kb, &vb, seq_q, seq_k, n_heads, n_kv, hd, scale, q_off,
+    );
+    sc.causal_attention_bf16kv(
+        &mut ob, &q, &kb, &vb, seq_q, seq_k, n_heads, n_kv, hd, scale, q_off,
+    );
     results.push(l2("attn_bf16kv", &oa, &ob));
     simd.causal_attention_bf16kv_heads_parallel(
-        pool, &mut oa[..qh], &q[..qh], &kb, &vb, 1, seq_k, n_heads, n_kv, hd, scale, seq_k - 1,
+        pool,
+        &mut oa[..qh],
+        &q[..qh],
+        &kb,
+        &vb,
+        1,
+        seq_k,
+        n_heads,
+        n_kv,
+        hd,
+        scale,
+        seq_k - 1,
     );
     sc.causal_attention_bf16kv_heads_parallel(
-        pool, &mut ob[..qh], &q[..qh], &kb, &vb, 1, seq_k, n_heads, n_kv, hd, scale, seq_k - 1,
+        pool,
+        &mut ob[..qh],
+        &q[..qh],
+        &kb,
+        &vb,
+        1,
+        seq_k,
+        n_heads,
+        n_kv,
+        hd,
+        scale,
+        seq_k - 1,
     );
-    results.push(l2("attn_bf16kv repartida entre hilos", &oa[..qh], &ob[..qh]));
+    results.push(l2(
+        "attn_bf16kv repartida entre hilos",
+        &oa[..qh],
+        &ob[..qh],
+    ));
 
     // RoPE.
     let half = hd / 2;
@@ -591,7 +665,11 @@ fn selftest_simd_float_vs_scalar(
     simd.f32_to_bf16_vec(&mut ua, &src);
     sc.f32_to_bf16_vec(&mut ub, &src);
     ok &= ua == ub;
-    results.push(("bf16_accum, bf16_to_f32, f32_to_bf16".into(), ok, "bit a bit".into()));
+    results.push((
+        "bf16_accum, bf16_to_f32, f32_to_bf16".into(),
+        ok,
+        "bit a bit".into(),
+    ));
 
     // Decoder: matvec f32 acumulado y snake.
     let (rows, cols) = (97usize, 1027usize);
@@ -653,7 +731,12 @@ pub fn run_kernel_selftest(rt: &ComputeRuntime) -> (usize, String) {
     // Cada ruta SIMD que puede ejecutar esta CPU frente a la escalar (filas cortas y largas,
     // número de filas impar).
     for &simd in KernelDispatch::available(&rt.caps).iter().skip(1) {
-        for &(rows, cols) in &[(3072usize, 1024usize), (257, 320), (1024, 2048), (255, 3072)] {
+        for &(rows, cols) in &[
+            (3072usize, 1024usize),
+            (257, 320),
+            (1024, 2048),
+            (255, 3072),
+        ] {
             failures += selftest_simd_vs_scalar_case(rt, simd, &mut rng, rows, cols, &mut out);
         }
         failures += selftest_simd_float_vs_scalar(rt, simd, &mut rng, &mut out);

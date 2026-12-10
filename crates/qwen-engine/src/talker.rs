@@ -56,7 +56,9 @@ fn prefill_matmul_bf16(
         let st = &mut stage[..(r1 - r0) * k];
         match w {
             Bf16Rows::Plain(src) => {
-                runtime.dispatch.bf16_to_f32_par(&runtime.pool, st, &src[r0 * k..r1 * k]);
+                runtime
+                    .dispatch
+                    .bf16_to_f32_par(&runtime.pool, st, &src[r0 * k..r1 * k]);
             }
             Bf16Rows::GateUp { gate, up } => {
                 let (p0, p1) = (r0 / 2, r1 / 2);
@@ -134,13 +136,47 @@ pub fn talker_prefill(
     let kv_max = scratch.talker_kv.max_pos;
 
     for (layer_idx, l) in model.talker.layers.iter().enumerate() {
-        d.rms_norm(pref_x_norm, residual, &l.input_norm, seq_len, HIDDEN_SIZE, eps);
+        d.rms_norm(
+            pref_x_norm,
+            residual,
+            &l.input_norm,
+            seq_len,
+            HIDDEN_SIZE,
+            eps,
+        );
 
         let x = &*pref_x_norm;
         let h = HIDDEN_SIZE;
-        prefill_matmul_bf16(runtime, stage, x, seq_len, h, Bf16Rows::Plain(&l.wq_bf16), Q_DIM, pref_q);
-        prefill_matmul_bf16(runtime, stage, x, seq_len, h, Bf16Rows::Plain(&l.wk_bf16), KV_DIM, pref_k);
-        prefill_matmul_bf16(runtime, stage, x, seq_len, h, Bf16Rows::Plain(&l.wv_bf16), KV_DIM, pref_v);
+        prefill_matmul_bf16(
+            runtime,
+            stage,
+            x,
+            seq_len,
+            h,
+            Bf16Rows::Plain(&l.wq_bf16),
+            Q_DIM,
+            pref_q,
+        );
+        prefill_matmul_bf16(
+            runtime,
+            stage,
+            x,
+            seq_len,
+            h,
+            Bf16Rows::Plain(&l.wk_bf16),
+            KV_DIM,
+            pref_k,
+        );
+        prefill_matmul_bf16(
+            runtime,
+            stage,
+            x,
+            seq_len,
+            h,
+            Bf16Rows::Plain(&l.wv_bf16),
+            KV_DIM,
+            pref_v,
+        );
 
         d.rms_norm_per_head(pref_q, &l.q_norm, seq_len, NUM_HEADS, HEAD_DIM, eps);
         d.rms_norm_per_head(pref_k, &l.k_norm, seq_len, NUM_KV_HEADS, HEAD_DIM, eps);
@@ -215,7 +251,10 @@ pub fn talker_prefill(
             pref_x_norm,
             seq_len,
             HIDDEN_SIZE,
-            Bf16Rows::GateUp { gate: &l.gate_bf16, up: &l.up_bf16 },
+            Bf16Rows::GateUp {
+                gate: &l.gate_bf16,
+                up: &l.up_bf16,
+            },
             2 * INTERMEDIATE_SIZE,
             pref_gate,
         );
