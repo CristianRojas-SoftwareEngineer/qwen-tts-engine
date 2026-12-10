@@ -120,7 +120,7 @@ La **prosodia percibida** (naturalidad del ritmo y la entonación) no tiene mét
 
 ### 5.5 Integridad verbal (ASR)
 
-faster-whisper `large-v3-turbo` en CPU int8, `beam_size=5`, `vad_filter=False`, idioma forzado por texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
+AI Voice-Interconnector con su modelo Parakeet V3 en local (`speech transcribe --source-language <es|en> --json --no-daemon`, sin limpieza previa del audio), con el idioma forzado por texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
 
 ### 5.6 Nivel y recorte
 
@@ -152,7 +152,7 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los cuatro hashes preexistentes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
-Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas, con las mismas dos sustituciones ASR. En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
+Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR se re-midió después sustituyendo faster-whisper por Parakeet vía AI Voice-Interconnector (§5.5 y §8.2). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
@@ -188,7 +188,7 @@ La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, e
 
 Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medias F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
 
-Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus: cero palabras perdidas atribuibles a esta cadena; dos sustituciones de una palabra en las largas de referencia («bandwidths» por «bandwidth», «tolker» por «talker»). Las dos intermedias se transcriben íntegras.
+Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra con Parakeet, donde faster-whisper oía «tolker».
 
 ## 9. Cómo relevar el baseline
 
@@ -206,7 +206,7 @@ cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
 
 Medición por brazo: servidor persistente (`-j 4 --serve <puerto>`), un calentamiento descartado, y peticiones `POST /v1/tts` / `POST /v1/tts/stream` con `{"text", "language", "seed": 4, "temperature": 0.45}`, con pared, TTFA y huecos medidos en el cliente (§3). La puerta de determinismo exige dos generaciones idénticas en hash de PCM antes de empezar. Cada corrida se persiste al terminarla (§3, control 7).
 
-Entorno de análisis de métricas: Python con parselmouth y faster-whisper (modelo `large-v3-turbo` en CPU con `int8`) disponibles antes de generar los WAV, verificados reproduciendo una métrica ya publicada (§5.2); la grabación de referencia de §5.3 debe estar disponible en el árbol de trabajo. Al terminar la tanda, eliminar el scratchpad y desregistrar su worktree con `git worktree remove --force <ruta>`.
+Entorno de análisis de métricas: Python con parselmouth y AI Voice-Interconnector con su modelo Parakeet V3 provisionado (`speech transcribe`, sin daemon) disponibles antes de generar los WAV, verificados reproduciendo una métrica ya publicada (§5.2); la grabación de referencia de §5.3 debe estar disponible en el árbol de trabajo. Al terminar la tanda, eliminar el scratchpad y desregistrar su worktree con `git worktree remove --force <ruta>`.
 
 ## Anexo B. Glosario rápido de direcciones
 
