@@ -22,7 +22,7 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 | Campo | Valor |
 |---|---|
 | Versión | `1.5.0` (tag `v1.5.0`, commit `06c55ae`) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `bde548471edefc8d…adeb33` |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `b9200c88e2351606…c6f782` |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
@@ -84,7 +84,7 @@ Los parámetros son los del pipeline canónico del laboratorio, reutilizados sin
 | HNR (dB) | `to_harmonicity(time_step=0.01)`; media solo de frames con harmonicidad > −10 dB | Mayor |
 | Jitter local / rap (%) | `To PointProcess (periodic, cc)` con pitch 75–400 Hz; `Get jitter (local|rap)` con argumentos `0, 0, 0.0001, 0.02, 1.3`; en % | Menor |
 | Shimmer local (%) | `Get shimmer (local)` con Sound + PointProcess, argumentos `0, 0, 0.0001, 0.02, 1.3, 1.3`; en % | Menor |
-| Intensidad (dB) | `to_intensity(time_step=0.01)`: media y desviación | Contexto |
+| Intensidad (dB) | `to_intensity(time_step=0.01)`: media y desviación sobre los frames sonoros (pitch > 0), para excluir el relleno de silencio digital a −300 dB de Praat | Contexto |
 
 Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=400)`; frames sonoros son los de frecuencia > 0.
 
@@ -149,41 +149,43 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 ## 8. Foto del baseline vigente (v1.5.0)
 
-Medición: benchmark pareado v1.4.0 contra v1.5.0 en el equipo de referencia, entorno limpio verificado (sin carga ajena; la primera tanda de velocidad se repitió tras retirar procesos ajenos y difirió ~3 % de mediana), `-j 4`, semilla 4, temperatura 0,45, servidor persistente, 5 pares ABBA en el subconjunto de referencia. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico.
+Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los cuatro hashes preexistentes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
-### 8.1 Velocidad y entrega (medianas de 5 pares ABBA)
+### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
 | Texto | Modo | Pared (s) | Duración (s) | RTF | TTFA (ms) |
 |---|---|---|---|---|---|
-| `en-corta-ref` | Buffer | 1,93 | 3,14 | 0,614 | — |
-| `en-corta-ref` | Stream | 1,96 | 3,14 | 0,623 | 632 |
-| `en-larga-ref` | Buffer | 6,69 | 12,42 | 0,539 | — |
-| `en-larga-ref` | Stream | 6,71 | 12,42 | 0,540 | 1007 |
-| `es-corta-ref` | Buffer | 2,10 | 3,18 | 0,660 | — |
-| `es-corta-ref` | Stream | 2,13 | 3,18 | 0,671 | 1023 |
-| `es-larga-ref` | Buffer | 7,52 | 14,55 | 0,517 | — |
-| `es-larga-ref` | Stream | 7,49 | 14,55 | 0,515 | 826 |
+| `en-corta` | Buffer | 1,96 | 3,14 | 0,625 | — |
+| `en-corta` | Stream | 1,96 | 3,14 | 0,625 | 648 |
+| `en-intermedia` | Buffer | 4,65 | 8,19 | 0,568 | — |
+| `en-intermedia` | Stream | 4,68 | 8,19 | 0,571 | 1029 |
+| `en-larga` | Buffer | 6,71 | 12,42 | 0,540 | — |
+| `en-larga` | Stream | 6,81 | 12,42 | 0,549 | 1072 |
+| `es-corta` | Buffer | 2,13 | 3,18 | 0,670 | — |
+| `es-corta` | Stream | 2,14 | 3,18 | 0,675 | 1020 |
+| `es-intermedia` | Buffer | 4,61 | 8,23 | 0,560 | — |
+| `es-intermedia` | Stream | 4,59 | 8,23 | 0,557 | 828 |
+| `es-larga` | Buffer | 7,52 | 14,55 | 0,517 | — |
+| `es-larga` | Stream | 7,49 | 14,55 | 0,515 | 821 |
 
-Stalls en streaming: 1 en 20 corridas; huecos máximos entre 247 y 512 ms según texto. Frente a la 1.4.0, la pared mediana bajó un 19 % en Buffer y un 17 % en streaming, y el RTF de la frase larga española pasó de 0,670 a 0,517.
+Stalls en streaming: ninguno en 30 corridas; huecos máximos entre chunks entre 232 y 462 ms según texto.
 
 ### 8.2 Calidad de la voz actual (por texto)
 
-| Texto | HNR (dB) | Jitter (%) | Shimmer (%) | Fry (%) | Cola (dB) |
-|---|---|---|---|---|---|
-| `en-corta-ref` | 14,77 | 1,559 | 5,79 | 2,1 | −4,24 |
-| `en-larga-ref` | 15,57 | 1,593 | 5,99 | 0,2 | −7,18 |
-| `es-corta-ref` | 15,72 | 1,395 | 6,46 | 1,6 | −6,18 |
-| `es-larga-ref` | 17,79 | 1,303 | 5,94 | 0,2 | −1,04 |
-| `es-corta-lab` | 15,01 | 1,525 | 7,57 | 0,0 | −2,29 |
-| `es-C-lab` | 16,52 | 1,209 | 6,01 | 0,0 | −4,79 |
-| `es-larga-lab` | 16,45 | 1,485 | 6,08 | 0,5 | −5,87 |
-| `es-medio-holdout` | 15,86 | 1,520 | 6,39 | 0,8 | −6,14 |
+| Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Intensidad media ± desv. (dB) | Fry (%) | Cola (dB) |
+|---|---|---|---|---|---|---|---|
+| `en-corta` | 14,77 | 1,559 | 0,640 | 5,79 | 70,1 ± 6,9 | 2,1 | −4,85 |
+| `en-intermedia` | 16,46 | 1,448 | 0,649 | 5,73 | 68,8 ± 6,0 | 0,7 | −2,82 |
+| `en-larga` | 15,57 | 1,593 | 0,715 | 5,99 | 70,3 ± 5,9 | 0,2 | −8,09 |
+| `es-corta` | 15,72 | 1,395 | 0,633 | 6,46 | 70,4 ± 7,3 | 1,6 | −2,50 |
+| `es-intermedia` | 15,58 | 1,262 | 0,561 | 6,28 | 71,0 ± 5,0 | 0,5 | −0,12 |
+| `es-larga` | 17,79 | 1,303 | 0,563 | 5,94 | 71,2 ± 5,4 | 0,2 | −1,05 |
 
-Sin recorte en ningún WAV (pico máximo 0,763). ASR sobre el corpus: cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra en textos largos («bandwidths», «tolker», «actura»).
+La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, el silencio digital entra en la media como valores de −300 dB.
 
-### 8.3 Escucha de confirmación
+Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medias F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
 
-La escucha ciega igualada en sonoridad completada para este baseline: el timbre de la voz anterior (1.4.0) se prefiere de oído (2 de 3 muestras), y ninguna variante de limpieza o compresión medida —cadena completa, dosis suaves, sin DPDFNet, compresión lineal ni interpolación de embedding— superó a esta voz en el conjunto de la escucha. La voz vigente se mantiene porque para el caso de uso principal (traducción e interpretación en tiempo real) la velocidad de generación, entrega y reproducción pesa más que la pérdida de timbre: en la frontera de Pareto de ese uso, esta configuración es el candidato más cercano al óptimo.
+Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus: cero palabras perdidas atribuibles a esta cadena; dos sustituciones de una palabra en las largas de referencia («bandwidths» por «bandwidth», «tolker» por «talker»). Las dos intermedias se transcriben íntegras.
 
 ## 9. Cómo relevar el baseline
 
