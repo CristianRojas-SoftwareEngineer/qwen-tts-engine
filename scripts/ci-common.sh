@@ -6,6 +6,7 @@
 # Funciones compartidas por los scripts de medición de CI (se cargan con `source`).
 
 TEXT_short="Hello world, this is a quick baseline test."
+TEXT_mid="In this intermediate synthesis we measure the rhythm of the voice, the clarity of the pauses and the stability of the pitch during the sentence."
 TEXT_long="In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation."
 
 pcm_hash() {

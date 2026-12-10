@@ -363,7 +363,7 @@ fn test_leading_silence_discard() {
 ///
 /// Los hashes son los del equipo de referencia: otra CPU x86-64 da otros, porque OpenBLAS elige
 /// su kernel según la CPU y el redondeo del prefill cambia el audio (las máquinas Windows y Linux
-/// de la CI dan hashes distintos en las cuatro frases). Por eso solo corre con
+/// de la CI dan hashes distintos en las seis frases). Por eso solo corre con
 /// `QWEN_TTS_CHECK_REFERENCE_AUDIO=1`, que se fija en el equipo de referencia; sin la variable, o
 /// con otra ruta de kernels (ARM64 o `QWEN_KERNELS=scalar`), se omite.
 #[test]
@@ -402,10 +402,20 @@ fn test_reference_audio_hashes() {
         ("English", "Hello world, this is a quick baseline test.", "a16ef8f45711caa5"),
         (
             "English",
+            "In this intermediate synthesis we measure the rhythm of the voice, the clarity of the pauses and the stability of the pitch during the sentence.",
+            "9bf2b9b964fb1bcc",
+        ),
+        (
+            "English",
             "In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation.",
             "c756fe1b85df9714",
         ),
         ("Spanish", "Hola mundo, esta es una prueba rápida de referencia.", "f860acf52a8e0381"),
+        (
+            "Spanish",
+            "En esta síntesis intermedia medimos el ritmo de la voz, la claridad de las pausas y la estabilidad del tono durante la locución.",
+            "b60ed401e6d0e0f6",
+        ),
         (
             "Spanish",
             "En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua.",

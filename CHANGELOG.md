@@ -2,6 +2,16 @@
 
 Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan a quien lo usa. Las versiones siguen el versionado semántico sobre el contrato de uso ([`docs/INTERFACE_CONTRACT.md`](docs/INTERFACE_CONTRACT.md), sección «Versionado»): un cambio del audio para la misma petición sube la versión menor.
 
+## [No publicado]
+
+### Añadido
+
+- **Frases intermedias de referencia:** la tabla «Audio de referencia (x86-64)» de [`docs/NUMERIC_CONTRACT.md`](docs/NUMERIC_CONTRACT.md) y su prueba de hashes incluyen las síntesis intermedias en inglés y en español; el audio de las peticiones existentes no cambia.
+
+### Cambiado
+
+- **Corpus del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) redefine su corpus como seis síntesis (corta, intermedia y larga en español y en inglés) y reemite su foto de rendimiento y calidad desde una reejecución sobre la v1.5.0; la justificación de la voz aceptada pasa al ADR-008.
+
 ## [1.5.0] — 2026-12-09
 
 ### Añadido
