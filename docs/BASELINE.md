@@ -22,7 +22,7 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 | Campo | Valor |
 |---|---|
 | Versión | `1.6.0` (tag `v1.6.0`) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido en un worktree limpio desde el commit `3f939a3`, cuyo código coincide con el del tag salvo en el número de versión (entre ambos solo cambian documentación y versión); SHA-256 `8c3949d275c687e1…ec7d4a` (identifica el build que produjo la foto; reconstruir el mismo código puede dar otro SHA-256 de ejecutable con el mismo PCM) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido en un worktree limpio desde el commit `3f939a3`, cuyo código coincide con el del tag salvo en el número de versión (entre ambos solo cambian comentarios, documentación y versión); SHA-256 `8c3949d275c687e1…ec7d4a` (identifica el build que produjo la foto; reconstruir el mismo código puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |

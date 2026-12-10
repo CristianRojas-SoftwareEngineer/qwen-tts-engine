@@ -4,6 +4,8 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+## [1.6.0] — 2026-12-10
+
 ### Añadido
 
 - **Inicio sin cortes en el baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) define y mide el inicio sin cortes en *streaming* (el primer instante desde el que se puede reproducir sin quedarse sin audio), que el TTFA subestima cuando el primer envío trae poco audio.
@@ -104,7 +106,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.2.1...v1.3.0
