@@ -74,7 +74,7 @@ AbortHandle  [Efímero por síntesis]      // Arc<AtomicBool> + poll opcional ac
    - `dispatch: &'static KernelDispatch` — tabla de punteros resuelta según `CpuCaps` *(ver [ADR-002](adr/002-compute-runtime.md))*. `qwen-engine` nunca contiene `#[cfg(target_arch)]`.
    - `pool: ComputePool` — pool persistente para `Talker` y `CodePredictor` *(ver [ADR-002](adr/002-compute-runtime.md))*.
    - `sd_pool: ComputePool` — pool dedicado para `SpeechDecoder`, con tantos hilos como `-j`.
-   - `blas: FfiBlas` — `sgemm` y `set_threads` *(ver [ADR-002](adr/002-blas-strategy.md))*.
+   - `blas: FfiBlas` — `sgemm` y `set_threads` *(ver [ADR-002](adr/002-compute-runtime.md))*.
 2. **`ComputePool`**: sincronización con contador atómico de chunks (`AtomicUsize`), presupuesto de *spin-wait* (`4096` iteraciones, o `0` si los hilos del productor ocupan todos los núcleos físicos: `spin_budget_for`) usando `std::hint::spin_loop()`, `Condvar` de respaldo y llamada única a `ftz_on()` al iniciar cada hilo trabajador.
    Al cargar el modelo, reparte la cuantización de las 28 capas del Talker, las 5 del Code Predictor y sus 15 `lm_head` (`load_parallel`, en `model.rs`).
    Si una tarea entra en pánico en un hilo trabajador, `parallel` lo relanza en quien llama y el trabajador sigue vivo.

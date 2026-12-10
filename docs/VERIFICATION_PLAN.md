@@ -93,7 +93,7 @@ Las pruebas que necesitan pesos reales se omiten (con un aviso en la salida) cua
 
 ## 4. Medición de rendimiento
 
-Para decidir si un cambio de rendimiento se integra ([ADR-005](adr/005-cpu-inference-optimizations.md)):
+Para decidir si un cambio de rendimiento se integra ([ADR-003](adr/003-cpu-inference-optimizations.md)):
 
 - **Paridad primero**: `--self-test`, `cargo test` y el hash del PCM frente a la tabla de [`NUMERIC_CONTRACT.md`](NUMERIC_CONTRACT.md) («Audio de referencia»). Si el audio cambia, el cambio necesita una escucha y una tabla nueva.
 - **A/B intercalado**: binario de control y binario nuevo alternados por corrida (o en orden ABBA), con las corridas de calentamiento descartadas, para que la deriva térmica no favorezca a ninguno. `-j 4 --seed 4`, frase corta y larga de referencia, `--stdout`, y una corrida del servidor por `POST /v1/tts/stream`. Mediana de 3 pares como mínimo.
