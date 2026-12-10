@@ -35,14 +35,15 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 
 Toda medición que pretenda comparabilidad con este baseline cumple:
 
-1. **Secuencial y sin carga ajena.** Nunca dos procesos con el modelo a la vez: los hilos de BLAS son globales al proceso y las síntesis concurrentes divergen. Nada de compilaciones ni otras cargas durante la tanda.
+1. **Secuencial y sin carga ajena.** Nunca dos procesos con el modelo a la vez: los hilos de BLAS son globales al proceso y las síntesis concurrentes divergen. Nada de compilaciones ni otras cargas durante la tanda; si aparece carga ajena, la tanda se repite entera (mezclar corridas de antes y después de retirarla invalida las medianas).
 2. **Servidor persistente por brazo.** La carga del modelo (~0,6 s) queda fuera de los tiempos medidos; se descarta un calentamiento por arranque.
 3. **Parámetros fijados e idénticos en ambos brazos:** `-j 4`, semilla 4, temperatura 0,45 (o la de defecto vigente, declarada), idioma por texto y ritmo de petición 1.0. Todo lo demás queda como defecto de cada versión: eso es lo que define a un baseline «tal cual se publicó».
-4. **Intercalado ABBA.** Las repeticiones alternan el orden entre brazos para que la deriva térmica no favorezca a ninguno; se reportan medianas, nunca la mejor corrida.
+4. **Intercalado ABBA.** Las repeticiones alternan el orden entre brazos para que la deriva térmica no favorezca a ninguno; se reportan medianas, nunca la mejor corrida. Con un solo brazo (reemisión de la foto de un baseline ya publicado), el intercalado degenera en alternar el orden Buffer/Stream entre corridas del mismo texto, como prescribe §7 paso 4.
 5. **Puerta de determinismo.** Antes de medir, la misma petición dos veces en cada brazo debe dar el mismo hash de PCM (sin cabecera de 44 B, 16 primeros hex del SHA-256, como define `pcm_hash` en `scripts/ci-common.sh`). Si no coincide, no se mide nada.
 6. **Identidad registrada.** Commits, hashes de binario y salida de `--caps`/`--self-test` de cada brazo se anotan junto a los resultados.
+7. **Registro incremental y cierre limpio.** Cada corrida se anota y persiste al terminarla; una tanda interrumpida se reanuda desde sus corridas persistidas o se repite entera, nunca se completa mezclando tandas. Al cerrar, el scratchpad de medición y el registro de su worktree se eliminan (`git worktree remove`).
 
-Definiciones de tiempo: **pared** es el tiempo de la petición completa en el servidor persistente; **duración entregada** son las muestras PCM devueltas / 24000; **RTF** es pared / duración entregada; **TTFA** es el instante del primer chunk no vacío en streaming; un **stall** es un hueco entre chunks que supera en más de 200 ms la duración de audio del chunk anterior.
+Definiciones de tiempo: **pared** es el tiempo de la petición completa en el servidor persistente; **duración entregada** son las muestras PCM devueltas / 24000; **RTF** es pared / duración entregada; **TTFA** es el instante del primer chunk no vacío en streaming; un **stall** es un hueco entre chunks que supera en más de 200 ms la duración de audio del chunk anterior. La pared, el TTFA y los huecos se miden en el cliente (desde el envío de la petición: cuerpo completo o terminador para la pared, y el instante de llegada de cada chunk para TTFA y huecos), no con los tiempos internos del motor: el TTFA interno se marca antes de la etapa de estirado y no coincide con el primero que ve el cliente.
 
 ## 4. Corpus de evaluación
 
@@ -71,13 +72,13 @@ Sin umbrales de magnitud predefinidos: una mejora consistente cuenta aunque sea 
 | Pared stream (s) | Tiempo hasta el terminador de `POST /v1/tts/stream` | Menor |
 | Duración entregada (s) | Muestras PCM / 24000 | Contexto (verdes: más corto no es mejor por sí mismo) |
 | RTF Buffer / stream | Pared / duración entregada, por modo | Menor |
-| TTFA (ms) | Instante del primer chunk no vacío | Menor |
+| TTFA (ms) | Instante en el cliente del primer chunk no vacío desde el envío (§3) | Menor |
 | Hueco máximo / stalls | Hueco máximo entre chunks; stalls según §3 | Menor |
 | Frames generados | Frames que cuenta el motor (`Generados N frames` en el log de CLI) | Menor = menos cómputo |
 
 ### 5.2 Limpieza automática (Praat vía parselmouth)
 
-Los parámetros son los del pipeline canónico del laboratorio, reutilizados sin alterar entre comparaciones:
+Los parámetros son los operativos siguientes, reutilizados sin alterar entre comparaciones. Antes de una tanda nueva se verifican reproduciendo una métrica ya publicada (p. ej. jitter y shimmer de una frase de referencia) sobre un WAV ya generado: si la reproducción no coincide, el pipeline no es el del catálogo y no se mide.
 
 | Métrica | Definición operativa | Mejor |
 |---|---|---|
@@ -101,7 +102,7 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 
 El coseno de perfil es un proxy débil de identidad: el laboratorio previo midió perfiles con coseno 0,9996 frente a la voz de referencia que aun así sonaban distintos. Se reporta, no decide.
 
-La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma.
+La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma. La grabación de referencia es la del hablante de la voz incorporada, analizada completa tras convertirla a mono de 24 kHz con los mismos parámetros de pitch y de formantes.
 
 ### 5.4 Prosodia, cola espectral y vocal fry
 
@@ -109,10 +110,10 @@ La distancia de tono y de formantes contra la grabación de referencia solo se c
 |---|---|---|
 | Pausas (ms) | Frames RMS 480/240; umbral pico −30 dB; rachas ≥70 ms excluidos los extremos (≤100 ms inicial, >100 ms antes del final); total y detalle | Contexto |
 | `erre_mod` | Envolvente RMS (hop 120) en ventanas de 0,2 s; máximo espectral 15–35 Hz normalizado en el tramo 40–70 % | Diagnóstico |
-| Decaimiento de cola (dB) | `20·log10(RMS últimos 300 ms sonoros / RMS 300 ms previos)`; último sample sonoro sobre el 3 % del pico | Más cercano a 0 |
+| Decaimiento de cola (dB) | `20·log10(RMS de las últimas 7200 muestras hasta el último sample con \|x\| > 0,03·pico / RMS de las 7200 muestras inmediatamente anteriores)` (300 ms a 24 kHz por ventana) | Más cercano a 0 |
 | HF/LF de cola | Potencia media 2–6 kHz / 100–2 kHz (Hann) del último tramo de 300 ms | Diagnóstico |
 | Fricativos (bursts) | Frames RMS 480/240 con ZCR > 0,28 y RMS > 2 % del máximo; rachas ≥30 ms; centroide, desviación, asimetría y curtosis del centroide espectral | Diagnóstico |
-| Vocal fry total (%) | Pitch con floor 50 Hz; % de frames sonoros con F0 < 85 Hz | Menor |
+| Vocal fry total (%) | `to_pitch(time_step=0.01, pitch_floor=50, pitch_ceiling=400)`; % de frames sonoros con F0 < 85 Hz | Menor |
 | Vocal fry, decil máximo (%) | El máximo de la métrica anterior por deciles temporales de la serie de F0 | Menor |
 
 La **prosodia percibida** (naturalidad del ritmo y la entonación) no tiene métrica programática fiable en este catálogo: se mide con la escucha de confirmación de §6, y las magnitudes programáticas anteriores solo la aproximan.
@@ -140,8 +141,8 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 1. Declarar los dos brazos tal cual se publicaron (tag, binario, voz incorporada, parámetros por defecto) y registrar su identidad.
 2. Superar la puerta de determinismo de §3 en ambos brazos.
 3. Generar el corpus de calidad en Buffer (los seis textos), que por la equivalencia Buffer=Stream sirve para ambos modos.
-4. Medir velocidad por separado en los seis textos: mínimo 5 corridas válidas por texto y modo (Buffer y stream), alternando el modo entre corridas, servidor persistente y calentamiento descartado.
-5. Medir calidad, identidad, tono y ASR con el catálogo de §5, una generación por texto gracias al determinismo.
+4. Medir velocidad por separado en los seis textos: mínimo 5 corridas válidas por texto y modo (Buffer y stream), alternando el modo entre corridas, servidor persistente y calentamiento descartado, con pared, TTFA y huecos medidos en el cliente (§3). Con un solo brazo (reemisión de la foto de un baseline publicado) no hay intercalado entre brazos: la alternancia entre modos es lo que reparte la deriva térmica.
+5. Medir calidad, identidad, tono y ASR con el catálogo de §5, una generación por texto gracias al determinismo, con el entorno de análisis del Anexo A verificado antes de generar.
 6. Agregar primero la mediana por texto de las repeticiones de velocidad; después, Δ pareados por métrica con conteo de signos entre textos y clasificación Pareto de §6.
 7. Validar la candidata en holdout y segunda semilla antes de declararla.
 8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
@@ -189,7 +190,7 @@ Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y
 
 ## 9. Cómo relevar el baseline
 
-Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación en holdout y segunda semilla y confirmación por escucha de la candidata.
+Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación en holdout y segunda semilla y confirmación por escucha de la candidata.
 
 ## Anexo A. Reproducción mínima
 
@@ -201,7 +202,9 @@ $env:OPENBLAS_LIB_DIR = "C:/openblas/lib"
 cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
 ```
 
-Medición por brazo: servidor persistente (`-j 4 --serve <puerto>`), un calentamiento descartado, y peticiones `POST /v1/tts` / `POST /v1/tts/stream` con `{"text", "language", "seed": 4, "temperature": 0.45}`. La puerta de determinismo exige dos generaciones idénticas en hash de PCM antes de empezar.
+Medición por brazo: servidor persistente (`-j 4 --serve <puerto>`), un calentamiento descartado, y peticiones `POST /v1/tts` / `POST /v1/tts/stream` con `{"text", "language", "seed": 4, "temperature": 0.45}`, con pared, TTFA y huecos medidos en el cliente (§3). La puerta de determinismo exige dos generaciones idénticas en hash de PCM antes de empezar. Cada corrida se persiste al terminarla (§3, control 7).
+
+Entorno de análisis de métricas: Python con parselmouth y faster-whisper (modelo `large-v3-turbo` en CPU con `int8`) disponibles antes de generar los WAV, verificados reproduciendo una métrica ya publicada (§5.2); la grabación de referencia de §5.3 debe estar disponible en el árbol de trabajo. Al terminar la tanda, eliminar el scratchpad y desregistrar su worktree con `git worktree remove --force <ruta>`.
 
 ## Anexo B. Glosario rápido de direcciones
 
