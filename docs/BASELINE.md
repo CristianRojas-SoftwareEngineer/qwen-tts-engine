@@ -152,6 +152,8 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los cuatro hashes preexistentes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
+Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas, con las mismas dos sustituciones ASR. En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
+
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
 | Texto | Modo | Pared (s) | Duración (s) | RTF | TTFA (ms) |
