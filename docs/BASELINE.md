@@ -100,7 +100,7 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 | Bandas LTAS | Fracción de energía 0–1, 1–3, 3–6 y 6–12 kHz del espectro de potencia | Diagnóstico |
 | Coseno de perfil | Coseno del x-vector clonado contra el de la base y contra el de la voz anterior | Contexto (proxy débil) |
 
-El coseno de perfil es un proxy débil de identidad: el laboratorio previo midió perfiles con coseno 0,9996 frente a la voz de referencia que aun así sonaban distintos. Se reporta, no decide.
+El coseno de perfil es un proxy débil de identidad: un coseno de 0,9996 frente a la voz de referencia puede sonar distinto aun así. Se reporta, no decide.
 
 La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma. La grabación de referencia es la del hablante de la voz incorporada, analizada completa tras convertirla a mono de 24 kHz con los mismos parámetros de pitch y de formantes.
 
@@ -152,7 +152,7 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los hashes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
-Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR se re-midió después sustituyendo faster-whisper por Parakeet vía AI Voice-Interconnector (§5.5 y §8.2). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
+Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR publicado en §8.2 se midió con Parakeet vía AI Voice-Interconnector (§5.5). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
@@ -190,7 +190,7 @@ La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, e
 
 Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medianas F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
 
-Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra con Parakeet, donde faster-whisper oía «tolker».
+Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra.
 
 ## 9. Cómo relevar el baseline
 
