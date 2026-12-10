@@ -47,7 +47,7 @@
 
 | Categoría | Flag(s) | Por defecto | Contrato y validación |
 |---|---|---|---|
-| **Clonación** | `--ref-audio <path>` | `None` | Lee la referencia antes de cargar el modelo y exige WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa falla con el comando `ffmpeg` para convertirla. La referencia se usa entera. Se recomiendan al menos 5 s de habla continua y limpia; el motor acepta referencias más cortas, pero su timbre se aleja del de una referencia larga (ADR-010). |
+| **Clonación** | `--ref-audio <path>` | `None` | Lee la referencia antes de cargar el modelo y exige WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa falla con el comando `ffmpeg` para convertirla. La referencia se usa entera. Se recomiendan al menos 5 s de habla continua y limpia; el motor acepta referencias más cortas, pero su timbre se aleja del de una referencia larga (ADR-007). |
 | | `--save-voice <path>` | `None` | Guarda `.qvoice` v7; la voz se llama como el archivo (la extensión debe ser `.qvoice`; otra da `los archivos de voz deben ser .qvoice (se obtuvo <ruta>)`). Con idioma `-l` lo guarda; sin `-l` guarda «sin idioma». Sin `--text` ni `--serve`, crea el perfil y sale (`0`). Requiere `--ref-audio`. |
 | | `--load-voice <path>` | voz `default` incorporada | Carga `.qvoice` v7; la voz se llama como el archivo (sin extensión). Otra extensión o una versión distinta de la 7 → `exit 1`. Sin este flag ni `--ref-audio`, se usa la voz `default`. |
 | | Reglas de las opciones de voz (valen en todos los modos; la primera que falle da `exit 1`) | | 1) `--ref-audio` con `--load-voice`; 2) `--save-voice` sin `--ref-audio`. Una voz clonada se llama como el archivo de `--save-voice` (sin extensión) o, si no se guarda, como el WAV de `--ref-audio`. |
@@ -99,7 +99,7 @@
 | `rep_penalty` | `number` | `1.05` | Rango válido `[0.5, 2.0]`. |
 | `seed` | `integer` | `4` (`< 0` reloj) | Entero `0..=u32::MAX` fija semilla; omitido usa `DEFAULT_SEED = 4`; negativo usa reloj; `> u32::MAX` devuelve `400`. |
 | `volume` | `number` | `1.0` | Ganancia PCM lineal; rango válido `[0.0, 10.0]`. |
-| `rate` | `number` | `1.0` | En ambas rutas: WSOLA que preserva el tono (`[0.25, 4.0]`). El motor lo compone además con la compensación guardada en la voz (ADR-011). |
+| `rate` | `number` | `1.0` | En ambas rutas: WSOLA que preserva el tono (`[0.25, 4.0]`). El motor lo compone además con la compensación guardada en la voz (ADR-008). |
 | `chunk_frames` | `integer` | `10` | Solo en `/v1/tts/stream`; se acota con `clamp(2, 250)`. En `/v1/tts` es un campo desconocido (`400`). |
 
 Un `null` cuenta como campo ausente. Cualquier otra clave da `400` con `campo desconocido '<clave>'`.
@@ -159,7 +159,7 @@ let model = Model06B::load(Path::new("models/qwen3-tts-0.6b-base"), &runtime, fa
   let mut scratch = SessionScratch::new(); // reutilizable entre síntesis secuenciales
   ```
 - **Voz desde un `.qvoice` v7** (no toca el modelo): `Voice::load(path, silent)` o `Voice::from_qvoice(QVoiceFile, name)`. `load` llama a la voz como el archivo (sin extensión); `from_qvoice` usa el nombre dado.
-- **Voz clonada desde un WAV o muestras en memoria**: `clone_voice(&runtime, &model, ref_wav, &CloneOptions { language_id, silent })` lee el WAV (PCM mono de 16 bits a 24 kHz) y delega en `clone_voice_from_samples(&runtime, &model, samples_24khz, &opts)`, devolviendo el `QVoiceFile` listo para guardarse; la voz se construye con `Voice::from_qvoice`. El x-vector se extrae del espectrograma mel de la referencia tal cual (sin preprocesado de la señal), comprimido a 1,5× en el dominio mel con la media generalizada p=0,95 ponderada por área sobre spans de 1,5 frames antes del ECAPA-TDNN (ADR-011). El motor **no** incluye supresión de ruido ambiental (*denoising*): si la grabación proviene de un entorno ruidoso, es responsabilidad del invocador limpiarla antes de entregar los 24 kHz mono al motor. `Voice` no guarda archivos: `QVoiceFile` (`qwen-core`) es quien lee y escribe `.qvoice`.
+- **Voz clonada desde un WAV o muestras en memoria**: `clone_voice(&runtime, &model, ref_wav, &CloneOptions { language_id, silent })` lee el WAV (PCM mono de 16 bits a 24 kHz) y delega en `clone_voice_from_samples(&runtime, &model, samples_24khz, &opts)`, devolviendo el `QVoiceFile` listo para guardarse; la voz se construye con `Voice::from_qvoice`. El x-vector se extrae del espectrograma mel de la referencia tal cual (sin preprocesado de la señal), comprimido a 1,5× en el dominio mel con la media generalizada p=0,95 ponderada por área sobre spans de 1,5 frames antes del ECAPA-TDNN (ADR-008). El motor **no** incluye supresión de ruido ambiental (*denoising*): si la grabación proviene de un entorno ruidoso, es responsabilidad del invocador limpiarla antes de entregar los 24 kHz mono al motor. `Voice` no guarda archivos: `QVoiceFile` (`qwen-core`) es quien lee y escribe `.qvoice`.
 
 ### 3.3 Síntesis: `Synthesizer`, `Script` y `Delivery`
 
@@ -263,7 +263,7 @@ Lo que un programa que usa el motor como proceso o por HTTP puede asumir. Cada g
 - **Proceso**:
   - Código de salida `0` en éxito y `1` en error de uso, validación o carga.
   - `--self-test` sale `0` si no hay fallos y `1` si los hay; `--caps` sale `0`; un flag desconocido sale distinto de `0`.
-  - El clonado (`-d <modelo> --ref-audio <wav> --save-voice <archivo>`, sin `--text`) sale `0` y deja un `.qvoice` v7 de 4116 bytes (compensación 0,75), sin idioma si no se pasó `-l` (ADR-011).
+  - El clonado (`-d <modelo> --ref-audio <wav> --save-voice <archivo>`, sin `--text`) sale `0` y deja un `.qvoice` v7 de 4116 bytes (compensación 0,75), sin idioma si no se pasó `-l` (ADR-008).
   - Una combinación no válida de opciones de voz sale `1` antes de cargar el modelo. Una referencia de clonado que no sea WAV PCM mono de 16 bits a 24 kHz sale `1` antes de cargar el modelo.
   - `--serve` no termina por sí solo y escucha en `--host` (por defecto `127.0.0.1`).
 - **`--watch-stdin`**: al cerrarse la entrada estándar, el proceso termina con `0` y abandona el trabajo en curso. En el clonado, si la entrada se cierra antes de terminar, no queda un `.qvoice` válido. El código de salida no distingue un abandono de un éxito: el cliente confirma el resultado por el archivo.

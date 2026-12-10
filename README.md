@@ -62,23 +62,23 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 
 ### Requisitos mínimos recomendados (síntesis en tiempo real)
 
-«Tiempo real» significa RTF < 1, es decir, generar el audio más rápido de lo que dura, para que el *streaming* no se corte. En el equipo de referencia se cumple con margen con el equipo libre; con una carga de fondo moderada (1 hilo copiando 256 MiB en bucle), la frase larga queda al límite y la corta pasa de 1.
+«Tiempo real» significa RTF < 1, es decir, generar el audio más rápido de lo que dura, para que el *streaming* no se corte. Las cifras vigentes por plataforma, modo y carga están en [`BASELINE.md`](docs/BASELINE.md) (§8); con una carga de fondo moderada (1 hilo copiando 256 MiB en bucle) el margen se estrecha hasta desaparecer.
 
 | Plataforma | CPU | Núcleos físicos | RAM | Disco | Estado |
 |---|---|---|---|---|---|
-| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** | 8 GB, doble canal | ~2,5 GB (el modelo) | ✅ Verificado en el equipo de referencia (AMD Ryzen 7 5825U, 8 núcleos), v1.2.1, frase larga en español con la voz `default`, CLI y servidor: RTF 0,67 sin carga y 0,99–1,02 con carga (repeticiones de 0,93 a 1,06), así que con carga no hay margen. En CircleCI, con 4 núcleos (`large`): 1,16–1,28 sin carga, sin tiempo real (la misma clase de máquina daba 0,89–0,98 cuando se documentó y hoy la v1.0.0 da 1,47–1,63 en ella, así que cambió la máquina, no el motor) |
+| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** | 8 GB, doble canal | ~2,5 GB (el modelo) | ✅ Verificado en el equipo de referencia (AMD Ryzen 7 5825U, 8 núcleos), v1.5.0 (baseline vigente): frase larga en español con la voz `default`, RTF 0,52 sin carga en Buffer y en stream (ver [`BASELINE.md`](docs/BASELINE.md) §8). En CircleCI, con 4 núcleos (`large`) no hay tiempo real (medido en versiones anteriores) |
 | **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | **8** | 8 GB, doble canal | ~2,5 GB | ⚠️ Misma ruta de kernels AVX2 que Windows; requisitos esperados iguales. La CI lo compila y lo prueba, pero no mide su rendimiento. Sin afinidad de hilos: el motor cuenta los hilos lógicos; con SMT y `-j` entre los núcleos físicos y los hilos lógicos, los hilos esperan girando |
-| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | — | 8 GB | ~2,5 GB | ✅ Sin carga: RTF 0,23–0,25 en un Apple M4 Pro virtual de 6 núcleos (CircleCI `m4pro.medium`), con todos los kernels en NEON. Sin medir con carga ni en otros Mac, así que no hay mínimo de núcleos verificado. |
-| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | más de 4 (sin verificar) | 8 GB | ~2,5 GB | ❌ Sin tiempo real con 4 vCPU: RTF 1,43–1,48 en un Arm Neoverse N1 de 4 vCPU (CircleCI Docker `arm.large`). Con 4 núcleos, el productor (Talker y Code Predictor, 100–107 ms por frame de 80 ms) y el decoder se reparten las mismas CPU. No se ha podido medir con 8 vCPU: CircleCI no ofrece a este proyecto máquinas ARM más grandes. |
+| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | — | 8 GB | ~2,5 GB | ✅ Sin carga en un Apple M4 Pro virtual de 6 núcleos (CircleCI `m4pro.medium`), con todos los kernels en NEON (RTF 0,23–0,25 medido en la v1.2.1). Sin medir con carga ni en otros Mac, así que no hay mínimo de núcleos verificado. |
+| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | más de 4 (sin verificar) | 8 GB | ~2,5 GB | ❌ Sin tiempo real con 4 vCPU: RTF 1,43–1,48 (medido en la v1.2.1) en un Arm Neoverse N1 de 4 vCPU (CircleCI Docker `arm.large`). Con 4 núcleos, el productor (Talker y Code Predictor, 100–107 ms por frame de 80 ms) y el decoder se reparten las mismas CPU. No se ha podido medir con 8 vCPU: CircleCI no ofrece a este proyecto máquinas ARM más grandes. |
 
 Notas sobre estos requisitos:
-- **De dónde salen las cifras.** Windows x86_64 se midió en el equipo de referencia, con y sin carga (1 hilo copiando 256 MiB en bucle); macOS, Linux ARM64 y el Windows de 4 núcleos, en máquinas virtuales de CircleCI, solo sin carga, con la voz `default` en inglés (frase corta y larga), así que no son comparables entre sí ni con el equipo de referencia. Detalle de cada medición en [ADR-005](docs/adr/005-cpu-inference-optimizations.md).
+- **De dónde salen las cifras.** Windows x86_64 se midió en el equipo de referencia, con y sin carga (1 hilo copiando 256 MiB en bucle); macOS, Linux ARM64 y el Windows de 4 núcleos, en máquinas virtuales de CircleCI, solo sin carga, con la voz `default` en inglés (frase corta y larga), así que no son comparables entre sí ni con el equipo de referencia. Las mediciones del baseline vigente están en [`BASELINE.md`](docs/BASELINE.md) §8; las optimizaciones que las sostienen, en [ADR-003](docs/adr/003-cpu-inference-optimizations.md).
 - **Núcleos físicos, no hilos.** El motor se fija a un hilo lógico por núcleo físico (Windows). Con menos de 8 núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU. Mediciones en el mismo equipo, limitado por afinidad:
-  - **6 núcleos:** RTF 0,93 sin carga y 1,30 con carga.
-  - **4 núcleos:** 1,01 sin carga y 1,49 con carga.
-- **Sin AVX2**, el motor usa la ruta escalar y va unas 5 veces más lento (RTF ~3,6 en el mismo equipo).
+  - **6 núcleos:** RTF 0,93 sin carga y 1,30 con carga (medición v1.2.1).
+  - **4 núcleos:** 1,01 sin carga y 1,49 con carga (medición v1.2.1).
+- **Sin AVX2**, el motor usa la ruta escalar y va unas 5 veces más lento (RTF ~3,6 medido en el equipo de referencia).
 - **Memoria.** El proceso llega a ~1 353 MiB de memoria comprometida privada en el pico (CLI, frase larga); el *working set* llega a ~2 362 MiB porque incluye los pesos del modelo mapeados desde el disco. El motor está limitado por el ancho de banda de memoria, por eso se recomienda doble canal.
-- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` (RTF 0,92 sin carga y 1,31 con carga, una corrida), pero con carga tampoco llega a tiempo real.
+- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 4 núcleos, `-j 2` rindió algo mejor que `-j 4` en la medición v1.2.1 (RTF 0,92 sin carga y 1,31 con carga, una corrida), pero con carga tampoco llega a tiempo real.
 
 ### Dependencias por plataforma (BLAS nativo)
 
@@ -145,7 +145,7 @@ cargo build -p qwen-app --release
 
 ### 2. Clonación de voz
 
-El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-010](docs/adr/010-default-temperature-and-reference-duration.md)). El audio de referencia debe ser **WAV PCM mono de 16 bits a 24 kHz**; con cualquier otro formato, el error da el comando `ffmpeg` que lo convierte (por ejemplo, `ffmpeg -i entrada.mp3 -ar 24000 -ac 1 ref_24k.wav`).
+El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). El audio de referencia debe ser **WAV PCM mono de 16 bits a 24 kHz**; con cualquier otro formato, el error da el comando `ffmpeg` que lo convierte (por ejemplo, `ffmpeg -i entrada.mp3 -ar 24000 -ac 1 ref_24k.wav`).
 
 ```bash
 # 1. Extraer perfil .qvoice reutilizable y sintetizar el primer audio
@@ -268,16 +268,15 @@ La documentación sigue el modelo **Diátaxis** para separar guías prácticas, 
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Explicación | Desarrolladores y contribuidores | Grafo de *crates* (DAG), política `unsafe`, tiempos de vida del estado, `ComputeRuntime`, camino único de síntesis y servidor. |
 | [`docs/VERIFICATION_PLAN.md`](docs/VERIFICATION_PLAN.md) | Guía operativa | QA, contribuidores y mantenimiento de CI | Suites `cargo test`, verificación numérica de kernels, CI en CircleCI (`.circleci/config.yml`) y protocolo de medición de rendimiento. |
 | [`docs/BACKLOG.md`](docs/BACKLOG.md) | Planificación | Mantenedores y contribuidores | Funcionalidades aplazadas: qué son, por qué esperan, cuándo retomarlas, lo decidido y lo pendiente. |
+| [`docs/BASELINE.md`](docs/BASELINE.md) | Referencia | Mantenedores y contribuidores | Definición de baseline, protocolo de medición, catálogo de métricas, marco Pareto, comparación entre baselines y foto vigente de la v1.5.0. |
 | [`docs/adr/001-only-06b.md`](docs/adr/001-only-06b.md) | ADR | Mantenedores | Especialización del motor para Qwen3-TTS `0.6B`. |
-| [`docs/adr/002-blas-strategy.md`](docs/adr/002-blas-strategy.md) | ADR | Mantenedores | Estrategia BLAS (OpenBLAS propio y Accelerate). |
-| [`docs/adr/003-concurrency-pool.md`](docs/adr/003-concurrency-pool.md) | ADR | Mantenedores | Pool de hilos `ComputePool` y control de sobresuscripción. |
-| [`docs/adr/004-simd-baseline.md`](docs/adr/004-simd-baseline.md) | ADR | Mantenedores | Despacho SIMD en runtime sobre Rust estable (AVX2, NEON y escalar). |
-| [`docs/adr/005-cpu-inference-optimizations.md`](docs/adr/005-cpu-inference-optimizations.md) | ADR | Mantenedores | Optimizaciones de la inferencia en CPU adoptadas y descartadas, con su efecto medido, y rendimiento por plataforma. |
-| [`docs/adr/006-single-synthesis-path.md`](docs/adr/006-single-synthesis-path.md) | ADR | Mantenedores | Un único camino de síntesis (`Synthesizer`, `Script` × `Delivery`), una regla de idioma y un servidor de un solo trabajador. |
-| [`docs/adr/007-natural-voice-stepwise-text-int8-talker.md`](docs/adr/007-natural-voice-stepwise-text-int8-talker.md) | ADR | Mantenedores | Texto por pasos, Talker `INT8` en el decodificado, clonación solo por x-vector y `.qvoice` v6, con la evidencia de cada decisión. |
-| [`docs/adr/008-end-of-synthesis.md`](docs/adr/008-end-of-synthesis.md) | ADR | Mantenedores | Final de la síntesis: retención de 2 frames tras el primer EOS y punto final del texto, con la evidencia de cada decisión. |
-| [`docs/adr/009-leading-silence.md`](docs/adr/009-leading-silence.md) | ADR | Mantenedores | Inicio de la voz: el motor no entrega el audio de la cadena de silencio inicial, con la evidencia de cada decisión. |
-| [`docs/adr/010-default-temperature-and-reference-duration.md`](docs/adr/010-default-temperature-and-reference-duration.md) | ADR | Mantenedores | Temperatura por defecto 0,45 (menos voz crujiente al cierre de las frases) y duración recomendada de la referencia de clonación (al menos 5 s), con la evidencia de cada decisión. |
+| [`docs/adr/002-compute-runtime.md`](docs/adr/002-compute-runtime.md) | ADR | Mantenedores | Runtime de cómputo: BLAS propio, pool de hilos y despacho SIMD en runtime sobre Rust estable. |
+| [`docs/adr/003-cpu-inference-optimizations.md`](docs/adr/003-cpu-inference-optimizations.md) | ADR | Mantenedores | Optimizaciones de CPU vigentes en la inferencia local, su método de medición y sus límites operativos. |
+| [`docs/adr/004-single-synthesis-path.md`](docs/adr/004-single-synthesis-path.md) | ADR | Mantenedores | Un único camino de síntesis (`Synthesizer`, `Script` × `Delivery`), una regla de idioma y un servidor de un solo trabajador. |
+| [`docs/adr/005-natural-voice-stepwise-text-int8-talker.md`](docs/adr/005-natural-voice-stepwise-text-int8-talker.md) | ADR | Mantenedores | Texto por pasos como la oficial, Talker `INT8` en el decodificado, clonación solo por x-vector y la limitación de laringalización. |
+| [`docs/adr/006-synthesis-edges.md`](docs/adr/006-synthesis-edges.md) | ADR | Mantenedores | Bordes de la síntesis: descarte de la cadena de silencio inicial, retención tras el primer EOS y punto final del texto. |
+| [`docs/adr/007-default-temperature-and-reference-duration.md`](docs/adr/007-default-temperature-and-reference-duration.md) | ADR | Mantenedores | Temperatura por defecto 0,45 (menos voz crujiente al cierre de las frases) y duración recomendada de la referencia de clonación (al menos 5 s). |
+| [`docs/adr/008-synthesis-tempo.md`](docs/adr/008-synthesis-tempo.md) | ADR | Mantenedores | Tempo de síntesis por referencia acelerada a 1,5× con compensación 0,75 y estirado en dos pasadas en el productor común. |
 
 ---
 

@@ -55,3 +55,81 @@ Cuando un cliente necesite alternar voces entre peticiones seguidas, por ejemplo
 - Pruebas de integración con el binario: dos peticiones con voces distintas sin reiniciar dan cada una el mismo PCM que la CLI con `--load-voice` de ese archivo; una petición sin `voice` vuelve a la voz de arranque; un archivo reemplazado entre dos peticiones se usa en la segunda; `voice` sin `--voices-dir` y `voice: "../x"` dan `400`.
 - Documentación: `docs/INTERFACE_CONTRACT.md` (opción, campo `voice` y validación), `docs/ARCHITECTURE.md` (servidor) y el README (sección del servidor y su ejemplo de `curl`, que envía `"voice":"default"`).
 - Versión: compatible para los clientes que no envían `voice`, así que es una versión menor. Los que envían `voice` con el nombre de la voz cargada y arrancan el servidor sin `--voices-dir` recibirían `400`; antes de publicarla hay que decidir si eso se mantiene (versión mayor) o si, sin `--voices-dir`, se sigue aceptando el nombre de la voz de arranque.
+
+## Acelerar el decoder: las convoluciones de upsample son el primer objetivo
+
+### Qué es
+
+El decoder (`SpeechDecoder`, en `sd_pool`) es co-crítico con el productor: en régimen estable mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus. Dentro del decoder, los cuatro bloques de upsample concentran ~84 % del tiempo, y dentro de cada bloque residual la `conv1` completa dilatada de 7 taps consume ~78 % (es convolución completa `[ch, ch, 7]`, no depthwise). Cualquier mejora del productor se topa con este techo en torno a RTF 0,55 en el equipo de referencia.
+
+### Por qué no se hace ahora
+
+- Es el coste dominante sin una palanca de kernel ya identificada al nivel de detalle de las entradas de más abajo: bajando bytes no se baja tiempo si el recurso saturado son los FLOP por segundo.
+
+### Cuándo retomarla
+
+- Cuando el productor baje de ~43 ms/frame sostenidos o cuando una medición fresca del desglose por etapas confirme que el decoder sigue mandando.
+
+### Lo que ya está decidido
+
+- Nada sobre la forma de la optimización; el perfil por etapas (upsample 84 %, `conv1` ~50 % del decoder completo) es la evidencia de partida y debe re-medirse antes de tocar código.
+
+### Lo que falta por analizar
+
+- Si una formulación matricial de la convolución dilatada (im2col ya cubre `conv1` en los bloques 2–3) puede extenderse al resto de bloques sin cambiar el redondeo, y a qué ritmo de FLOP/s está realmente cada variante en el equipo objetivo.
+
+### Trabajo que supone
+
+- Instrumentar de nuevo por etapas (`speech_decoder.rs`), prototipar la formulación ganadora y decidirla con el protocolo de `BASELINE.md` §7 contra el baseline vigente.
+
+## Desempaquetado Q4_0 sin `vinserti128`: procesar dos bloques por iteración
+
+### Qué es
+
+El desempaquetado del kernel Q4_0 usa inserciones de 128 bits; procesar dos bloques por iteración sin `vinserti128` es la única palanca que queda para acelerar el Code Predictor por la vía del kernel.
+
+### Por qué no se hace ahora
+
+- El margen realista medido de la familia es pequeño: −1,5 a −2,5 ms/frame en el CP (del orden de −0,02 a −0,03 de RTF), y el decoder ya manda sobre el total, así que el efecto en RTF sería menor aún.
+
+### Cuándo retomarla
+
+- Cuando el decoder deje de ser el techo (entrada anterior) o cuando el CP vuelva a ser el camino crítico tras un cambio de modelo o de hilos.
+
+### Lo que ya está decidido
+
+- El techo estimado con el modelo de bytes por segundo quedó refutado por medición directa: el kernel está limitado por ALU, no por bus. Toda propuesta debe medirse en Gpesos/s por kernel, no en GB/s.
+
+### Lo que falta por analizar
+
+- La formulación exacta del desempaquetado a dos bloques y su orden de suma (debe reproducir los mismos bits que la ruta vigente para no invalidar los hashes de referencia).
+
+### Trabajo que supone
+
+- Un kernel nuevo en `qwen-kernels/src/simd/` para las rutas afectadas, su espejo escalar y NEON con el mismo orden de suma, y la decisión con el protocolo de `BASELINE.md` §7.
+
+## Acotar la KV del Talker en locuciones largas
+
+### Qué es
+
+La caché KV del Talker crece cuadráticamente con la duración: a 400 frames ya son ~22,4 MiB de tráfico por frame en el escalado medido, y es el único término del coste cuyo crecimiento cambia la ley con la longitud de la locución.
+
+### Por qué no se hace ahora
+
+- Las locuciones habituales del caso de uso (interpretación frase a frase) no llegan a longitudes donde el término domine; acotarla cambia la atención y exige validar calidad en textos largos.
+
+### Cuándo retomarla
+
+- Cuando existan síntesis largas recurrentes (>30 s) en el caso de uso real o el perfil por etapas muestre la KV como porción dominante.
+
+### Lo que ya está decidido
+
+- Nada sobre el mecanismo (ventana deslizante o sumidero de atención); cualquier acotación debe preservar el audio en las longitudes actuales o declararse como cambio de audio con su regeneración de hashes.
+
+### Lo que falta por analizar
+
+- El punto donde la KV supera al resto de términos en el equipo de referencia y el efecto de una ventana/sumidero sobre la calidad en textos largos.
+
+### Trabajo que supone
+
+- Medición de escalado con el protocolo de `BASELINE.md`, prototipo acotado en el Talker y decisión con textos largos de validación.
