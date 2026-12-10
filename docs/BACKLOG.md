@@ -128,7 +128,7 @@ La caché KV del Talker crece cuadráticamente con la duración: a 400 frames ya
 
 ### Lo que falta por analizar
 
-- El punto donde la KV supera al resto de términos en el equipo de referencia y el efecto de una ventana/sumidero sobre la calidad en textos largos.
+- El punto donde la KV supera al resto de términos en el equipo de referencia y el efecto de una ventana/sumidero sobre la calidad en textos largos. Medido en laboratorio de oportunidades: el Talker pasa de 16,6 ms/f (282 frames) a 19,9 (814), 26,5 (1750) y 74,1 (7506), con el Code Predictor plano (~33→28 ms/f); un prototipo por compactación con sumidero (prompt y tokens de texto) reprodujo los hashes publicados con el tope inactivo y bajó el Talker a 23,8 ms/f a 2193 frames, pero en un texto de estrés de 24 frases repetidas la adherencia verbal por ASR se degradó tras la primera expulsión (353 frente a 254 palabras faltantes; limpieza idéntica). Se mantiene diferida hasta que existan locuciones largas reales y pueda validarse en texto variado.
 
 ### Trabajo que supone
 
