@@ -71,8 +71,8 @@ AbortHandle  [Efímero por síntesis]      // Arc<AtomicBool> + poll opcional ac
 
 1. **`ComputeRuntime`**: instancia inyectable (sin estado global) con cinco componentes:
    - `caps: CpuCaps` — capacidades SIMD detectadas en runtime.
-   - `dispatch: &'static KernelDispatch` — tabla de punteros resuelta según `CpuCaps` *(ver [ADR-004](adr/004-simd-baseline.md))*. `qwen-engine` nunca contiene `#[cfg(target_arch)]`.
-   - `pool: ComputePool` — pool persistente para `Talker` y `CodePredictor` *(ver [ADR-003](adr/003-concurrency-pool.md))*.
+   - `dispatch: &'static KernelDispatch` — tabla de punteros resuelta según `CpuCaps` *(ver [ADR-002](adr/002-compute-runtime.md))*. `qwen-engine` nunca contiene `#[cfg(target_arch)]`.
+   - `pool: ComputePool` — pool persistente para `Talker` y `CodePredictor` *(ver [ADR-002](adr/002-compute-runtime.md))*.
    - `sd_pool: ComputePool` — pool dedicado para `SpeechDecoder`, con tantos hilos como `-j`.
    - `blas: FfiBlas` — `sgemm` y `set_threads` *(ver [ADR-002](adr/002-blas-strategy.md))*.
 2. **`ComputePool`**: sincronización con contador atómico de chunks (`AtomicUsize`), presupuesto de *spin-wait* (`4096` iteraciones, o `0` si los hilos del productor ocupan todos los núcleos físicos: `spin_budget_for`) usando `std::hint::spin_loop()`, `Condvar` de respaldo y llamada única a `ftz_on()` al iniciar cada hilo trabajador.
