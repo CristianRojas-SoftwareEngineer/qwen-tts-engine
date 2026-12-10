@@ -71,7 +71,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 
 ## 3. Formatos binarios propios (little-endian)
 
-### 3.1 Perfil de voz `.qvoice` (versión 6)
+### 3.1 Perfil de voz `.qvoice` (versión 7)
 
 Único formato de voz, en `qwen-core/src/qvoice.rs`. No tiene secciones con etiqueta: todos los campos son obligatorios y van en este orden, little-endian.
 
@@ -82,7 +82,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 | `enc_dim` | `u32` | `1024` |
 | `speaker_embedding` | `enc_dim × f32` | x-vector |
 | `lang_id` | `u32` | `0` = sin idioma; si no, un id válido de `lookup_language` |
-| `compensation_rate` | `f32` | Ritmo de compensación al sintetizar (0,75 en clonadas; `1.0` en la voz incorporada) |
+| `compensation_rate` | `f32` | Ritmo de compensación al sintetizar (0,75 en clonadas y en la voz incorporada) |
 
 - **Tamaño**: `4116` bytes justos. El nombre de la voz es el del archivo (sin `.qvoice`).
 - **La lectura falla** (con un mensaje que nombra la ruta) si el `magic` no coincide, la versión no es `7`, `enc_dim != 1024`, `lang_id` o `compensation_rate` son inválidos, el archivo está truncado o sobran bytes al final.
