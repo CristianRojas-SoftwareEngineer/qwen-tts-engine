@@ -46,20 +46,18 @@ Definiciones de tiempo: **pared** es el tiempo de la petición completa en el se
 
 ## 4. Corpus de evaluación
 
-Ocho textos cerrados. Las cuatro frases de referencia se comparan contra la tabla publicada del contrato numérico; la trilogía de laboratorio aporta variedad de pausas y duraciones; el texto de holdout no se usa para ajustar candidatas y solo confirma.
+Seis textos cerrados: una síntesis corta, una intermedia y una larga por idioma. La corta y la larga de cada idioma son las frases de la tabla «Audio de referencia (x86-64)» del contrato numérico, cuyo hash publicado actúa como ancla de no-regresión; las dos intermedias entran también en esa tabla. El identificador expresa solo idioma y longitud.
 
-| ID | Idioma | Origen |
+| ID | Idioma | Texto |
 |---|---|---|
-| `en-corta-ref` | English | Frase corta de la tabla de referencia |
-| `en-larga-ref` | English | Frase larga de la tabla de referencia |
-| `es-corta-ref` | Spanish | Frase corta de la tabla de referencia |
-| `es-larga-ref` | Spanish | Frase larga de la tabla de referencia |
-| `es-corta-lab` | Spanish | Trilogía de laboratorio («esta es la voz incorporada…») |
-| `es-C-lab` | Spanish | Trilogía de laboratorio (texto C, sin punto final) |
-| `es-larga-lab` | Spanish | Trilogía de laboratorio (frase larga de aceptación) |
-| `es-medio-holdout` | Spanish | Holdout, no usado para ajustar |
+| `en-corta` | English | Hello world, this is a quick baseline test. |
+| `en-intermedia` | English | In this intermediate synthesis we measure the rhythm of the voice, the clarity of the pauses and the stability of the pitch during the sentence. |
+| `en-larga` | English | In this long synthesis benchmark, we measure sustained memory bandwidth, Talker latency, Code Predictor throughput, and streaming Speech Decoder stability across multiple seconds of continuous speech generation. |
+| `es-corta` | Spanish | Hola mundo, esta es una prueba rápida de referencia. |
+| `es-intermedia` | Spanish | En esta síntesis intermedia medimos el ritmo de la voz, la claridad de las pausas y la estabilidad del tono durante la locución. |
+| `es-larga` | Spanish | En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua. |
 
-Los textos literales son los de la tabla de referencia del contrato numérico para las cuatro primeras filas y, para la trilogía, los definidos por el laboratorio de tempo (frase corta de la voz incorporada, texto C del viajero y la larga de las bibliotecas); el holdout es el texto del faro usado como confirmación en la búsqueda de tempo. Las repeticiones de velocidad usan el subconjunto de referencia (las 4 primeras); la calidad se mide una vez por texto gracias al determinismo.
+Los seis literales son los publicados en esta tabla; los de la corta y la larga coinciden con los de la tabla de referencia del contrato numérico. Las repeticiones de velocidad cubren los seis textos en ambos modos; la calidad se mide una vez por texto gracias al determinismo.
 
 ## 5. Catálogo de métricas programáticas
 
@@ -103,6 +101,8 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 
 El coseno de perfil es un proxy débil de identidad: el laboratorio previo midió perfiles con coseno 0,9996 frente a la voz de referencia que aun así sonaban distintos. Se reporta, no decide.
 
+La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma.
+
 ### 5.4 Prosodia, cola espectral y vocal fry
 
 | Métrica | Definición operativa | Mejor |
@@ -139,8 +139,8 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 1. Declarar los dos brazos tal cual se publicaron (tag, binario, voz incorporada, parámetros por defecto) y registrar su identidad.
 2. Superar la puerta de determinismo de §3 en ambos brazos.
-3. Generar el corpus de calidad en Buffer (5–8 textos), que por la equivalencia Buffer=Stream sirve para ambos modos.
-4. Medir velocidad por separado: subconjunto de referencia, mínimo 5 pares ABBA por texto y modo (Buffer y stream), servidor persistente y calentamiento descartado.
+3. Generar el corpus de calidad en Buffer (los seis textos), que por la equivalencia Buffer=Stream sirve para ambos modos.
+4. Medir velocidad por separado en los seis textos: mínimo 5 corridas válidas por texto y modo (Buffer y stream), alternando el modo entre corridas, servidor persistente y calentamiento descartado.
 5. Medir calidad, identidad, tono y ASR con el catálogo de §5, una generación por texto gracias al determinismo.
 6. Agregar primero la mediana por texto de las repeticiones de velocidad; después, Δ pareados por métrica con conteo de signos entre textos y clasificación Pareto de §6.
 7. Validar la candidata en holdout y segunda semilla antes de declararla.
