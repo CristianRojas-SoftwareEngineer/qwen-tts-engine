@@ -31,7 +31,7 @@ pub struct Voice {
     pub language_id: Option<i32>,
     /// x-vector del locutor.
     pub xvector: Vec<f32>,
-    /// Ritmo de compensación al sintetizar con esta voz (1,0 si su referencia no se comprimió).
+    /// Ritmo de compensación al sintetizar con esta voz (0,75 en las voces clonadas y en la incorporada).
     pub compensation_rate: f32,
 }
 

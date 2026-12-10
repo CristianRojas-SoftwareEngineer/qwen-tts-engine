@@ -1631,7 +1631,7 @@ mod tests {
         assert_eq!(out, time_stretch(input, 0.5), "con menos de una ventana rige la geometría por lotes");
     }
 
-    /// Medición de §5.3 del documento de revisión del tempo: se ejecuta a mano con
+    /// Medición manual de tiempos de la etapa de estirado a dos factores: se ejecuta a mano con
     /// `cargo test -p qwen-engine time_stretch_stage_timing_report --release -- --ignored --nocapture`.
     #[test]
     #[ignore = "medición de tiempos: ejecutar explícitamente con --ignored"]

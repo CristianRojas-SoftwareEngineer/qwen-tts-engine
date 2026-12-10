@@ -94,7 +94,7 @@ El desempaquetado del kernel Q4_0 usa inserciones de 128 bits; procesar dos bloq
 
 ### Cuándo retomarla
 
-- Cuando el decoder deje de ser el techo (entrada anterior) o cuando el CP vuelva a ser el camino crítico tras un cambio de modelo o de hilos.
+- Cuando el decoder deje de ser el techo (entrada del decoder) o cuando el CP vuelva a ser el camino crítico tras un cambio de modelo o de hilos.
 
 ### Lo que ya está decidido
 

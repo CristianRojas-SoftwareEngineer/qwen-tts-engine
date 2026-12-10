@@ -7,7 +7,7 @@
 1. **Texto por pasos, solo para el x-vector.** El prompt lleva el prefijo de rol, la sección del locutor y una sola posición (el primer token del texto más `codec_bos`, 10 posiciones); los demás tokens y `tts_eos` se suman a la entrada de los pasos 0, 1, 2…, uno por paso, sobre el `tts_pad` ya presente. Es el modo por defecto de la implementación oficial (`non_streaming_mode=False`).
 2. **Talker en INT8 en el decodificado paso a paso.** `wq`, `wk`, `wv`, `wo`, `gate_up` y `down` en INT8 con una escala por fila; el prefill sigue en BF16. El coste es ~185 MiB más de RAM (el Talker ocupa ~422 MiB en INT8 frente a ~236 MiB en Q4_0).
 3. **Refuerzo del EOS vigente** para acotar los textos muy cortos, donde el modelo apenas propone terminar; el final que el refuerzo adelanta lo completa la retención de frames del [ADR-006](006-synthesis-edges.md). El tope de una síntesis que no termina es `min(DEFAULT_MAX_FRAMES, ROPE_MAX_POS − prefill_len)`.
-4. **Clonación solo por x-vector.** No hay clonación con transcripción (ICL): el x-vector clona mejor y suena más natural, sin el ruido grave inicial del ICL. Tampoco hay reescalado del x-vector: la condición histórica que lo gobernaba era código muerto (siempre `scale = 1.0`), así que no existe tal paso.
+4. **Clonación solo por x-vector.** No hay clonación con transcripción (ICL): el x-vector clona mejor y suena más natural, sin el ruido grave inicial del ICL. Tampoco hay reescalado del x-vector.
 5. **El perfil de voz es el formato único de la SPEC** (§3.1) con la compensación de tempo que decide el [ADR-008](008-synthesis-tempo.md); la temperatura por defecto y la duración recomendada de la referencia son del [ADR-007](007-default-temperature-and-reference-duration.md).
 
 ## Justificación por valor

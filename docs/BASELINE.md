@@ -98,7 +98,7 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 | Mediana y rango de F0 | Mediana (p50) de la F0 sonora en Hz; rango p90−p10 en semitonos como `12·log2(p90/p10)` | Distancia menor |
 | Distancia de formantes (%) | Medias F1/F2/F3 voiced (Burg: 5 formantes, 5500 Hz, ventana 0,025 s; solo frames con pitch > 0, F1 > 100 y F2 > 300); RMS de las tres diferencias % contra la grabación de referencia | Menor |
 | Bandas LTAS | Fracción de energía 0–1, 1–3, 3–6 y 6–12 kHz del espectro de potencia | Diagnóstico |
-| Coseno de perfil | Coseno del x-vector clonado contra el de la base y contra el de la voz anterior | Contexto (proxy débil) |
+| Coseno de perfil | Coseno del x-vector candidato contra el de la voz incorporada declarada como referencia en la comparación (vigente o saliente) | Contexto (proxy débil) |
 
 El coseno de perfil es un proxy débil de identidad: un coseno de 0,9996 frente a la voz de referencia puede sonar distinto aun así. Se reporta, no decide.
 
@@ -150,7 +150,7 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 ## 8. Foto del baseline vigente (v1.5.0)
 
-Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los hashes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
+Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los hashes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
 Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR publicado en §8.2 se midió con Parakeet vía AI Voice-Interconnector (§5.5). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
 

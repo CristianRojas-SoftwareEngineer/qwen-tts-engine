@@ -12,6 +12,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 - **Corpus del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) redefine su corpus como seis síntesis (corta, intermedia y larga en español y en inglés) y reemite su foto de rendimiento y calidad desde una reejecución sobre la v1.5.0; la justificación de la voz aceptada pasa al ADR-008.
 
+### Corregido
+
+- **Deriva documental y de comentarios:** se retiran las referencias a documentos y a un paso de preprocesado que no existen en el árbol vigente, se alinea el comentario de `compensation_rate` con el valor 0,75 de las voces que produce el motor y se formulan en presente las definiciones del baseline y de los ADR; el audio y los hashes de referencia no cambian.
+
 ## [1.5.0] — 2026-12-09
 
 ### Añadido
