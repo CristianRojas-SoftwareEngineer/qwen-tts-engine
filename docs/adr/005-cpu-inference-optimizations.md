@@ -107,7 +107,7 @@ Cómo leer los rangos:
 
 Detalles del equipo de referencia:
 - **Frase corta** (3,04 s de audio): 0,84–0,90 sin carga y 1,16–1,19 con carga. Pesan el prefill y el primer chunk: la frase corta pasa de 1 con carga.
-- **Primer audio** en el servidor por `/v1/tts/stream`: 612–635 ms sin carga y 804–818 ms con carga. Desde la v1.2.0 el primer chunk ya no es el silencio inicial, así que llega más tarde pero ya es voz ([ADR-009](009-leading-silence.md)).
+- **Primer audio** en el servidor por `/v1/tts/stream`: 612–635 ms sin carga y 804–818 ms con carga. Desde la v1.2.0 el primer chunk ya no es el silencio inicial, así que llega más tarde pero ya es voz ([ADR-006](006-synthesis-edges.md)).
 - **Carga del modelo**: 624 ms.
 - **Memoria**: pico de 1 353 MiB de memoria comprometida privada y 2 362 MiB de *working set*.
 - **Por núcleos** (afinidad limitada, frase larga, RTF sin carga / con carga): 6 núcleos 0,93 / 1,30; 4 núcleos 1,01 / 1,49; 4 núcleos con `-j 2` 0,92 / 1,31.
