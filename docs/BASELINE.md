@@ -86,7 +86,7 @@ Los parámetros son los operativos siguientes, reutilizados sin alterar entre co
 | HNR (dB) | `to_harmonicity(time_step=0.01)`; media solo de frames con harmonicidad > −10 dB | Mayor |
 | Jitter local / rap (%) | `To PointProcess (periodic, cc)` con pitch 75–400 Hz; `Get jitter (local|rap)` con argumentos `0, 0, 0.0001, 0.02, 1.3`; en % | Menor |
 | Shimmer local (%) | `Get shimmer (local)` con Sound + PointProcess, argumentos `0, 0, 0.0001, 0.02, 1.3, 1.3`; en % | Menor |
-| Intensidad (dB) | `to_intensity(time_step=0.01)`: media y desviación sobre los frames sonoros (pitch > 0), para excluir el relleno de silencio digital a −300 dB de Praat | Contexto |
+| Intensidad (dB) | `to_intensity(minimum_pitch=100, time_step=0.01, subtract_mean=True)`; se conservan los frames cuyo instante (`xs()`) es sonoro según el pitch base (valor de `get_value_at_time` > 0) y se publican la media aritmética de sus dB y su desviación típica poblacional. El filtro excluye el relleno de silencio digital a −300 dB de Praat | Contexto |
 
 Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=400)`; frames sonoros son los de frecuencia > 0.
 
@@ -97,13 +97,13 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 | Distancia de contorno de tono (st) | Percentiles 10/25/50/75/90 de la F0 sonora; RMS de `12·log2(p_k / p_k^ref)` en semitonos contra la grabación de referencia | Menor |
 | Desplazamiento firmado p50 (st) | `12·log2(p50 / p50^ref)`; el signo distingue voz más baja de más aguda, que la distancia no separa | |Desplazamiento| menor |
 | Mediana y rango de F0 | Mediana (p50) de la F0 sonora en Hz; rango p90−p10 en semitonos como `12·log2(p90/p10)` | Distancia menor |
-| Distancia de formantes (%) | Medias F1/F2/F3 voiced (Burg: 5 formantes, 5500 Hz, ventana 0,025 s; solo frames con pitch > 0, F1 > 100 y F2 > 300); RMS de las tres diferencias % contra la grabación de referencia | Menor |
+| Distancia de formantes (%) | Medias de F1/F2/F3 con `to_formant_burg(time_step=0.00625, max_number_of_formants=5, maximum_formant=5500, window_length=0.025, pre_emphasis_from=50)` sobre los frames cuyo instante (`xs()`) es sonoro según el pitch base, con F1, F2 y F3 definidos, F1 > 100 Hz y F2 > 300 Hz; RMS de las tres diferencias % contra la grabación de referencia | Menor |
 | Bandas LTAS | Fracción de energía 0–1, 1–3, 3–6 y 6–12 kHz del espectro de potencia | Diagnóstico |
 | Coseno de perfil | Coseno del x-vector candidato contra el de la voz incorporada declarada como referencia en la comparación (vigente o saliente) | Contexto (proxy débil) |
 
 El coseno de perfil es un proxy débil de identidad: un coseno de 0,9996 frente a la voz de referencia puede sonar distinto aun así. Se reporta, no decide.
 
-La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma. La grabación de referencia es la del hablante de la voz incorporada, analizada completa tras convertirla a mono de 24 kHz con los mismos parámetros de pitch y de formantes.
+La distancia de tono y de formantes contra la grabación de referencia solo se calcula en español; en inglés se publican los valores absolutos (mediana y rango de F0 y medias de formantes), sin distancia, porque la grabación de referencia es en español y la distancia mezclaría identidad del hablante con contenido fonético de otro idioma. La grabación de referencia es la del hablante de la voz incorporada, analizada completa tras convertirla a mono de 24 kHz (`convert_to_mono().resample(24000)`) con los mismos parámetros de pitch y de formantes.
 
 ### 5.4 Prosodia, cola espectral y vocal fry
 
@@ -178,18 +178,18 @@ Stalls en streaming: uno en 30 corridas (`en-corta`). Huecos máximos entre chun
 
 Esta tabla publica el núcleo decisional del catálogo (§5); el resto de métricas del catálogo se mide cuando una comparación lo necesita.
 
-| Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Fry (%) | Cola (dB) |
-|---|---|---|---|---|---|---|
-| `en-corta` | 14,79 | 1,560 | 0,638 | 5,79 | 2,1 | −4,85 |
-| `en-intermedia` | 16,46 | 1,446 | 0,649 | 5,71 | 0,7 | −2,82 |
-| `en-larga` | 15,55 | 1,577 | 0,684 | 6,06 | 0,2 | −8,09 |
-| `es-corta` | 15,69 | 1,395 | 0,632 | 6,42 | 1,6 | −2,50 |
-| `es-intermedia` | 15,59 | 1,293 | 0,580 | 6,35 | 0,5 | −0,12 |
-| `es-larga` | 17,88 | 1,277 | 0,561 | 5,99 | 0,0 | −1,05 |
+| Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Intensidad media ± desv. (dB) | Fry (%) | Cola (dB) |
+|---|---|---|---|---|---|---|---|
+| `en-corta` | 14,79 | 1,560 | 0,638 | 5,79 | 70,7 ± 6,3 | 2,1 | −4,85 |
+| `en-intermedia` | 16,46 | 1,446 | 0,649 | 5,71 | 69,3 ± 5,6 | 0,7 | −2,82 |
+| `en-larga` | 15,55 | 1,577 | 0,684 | 6,06 | 70,9 ± 5,2 | 0,2 | −8,09 |
+| `es-corta` | 15,69 | 1,395 | 0,632 | 6,42 | 71,1 ± 6,4 | 1,6 | −2,50 |
+| `es-intermedia` | 15,59 | 1,293 | 0,580 | 6,35 | 71,4 ± 4,6 | 0,5 | −0,12 |
+| `es-larga` | 17,88 | 1,277 | 0,561 | 5,99 | 71,6 ± 4,9 | 0,0 | −1,05 |
 
-La intensidad y los formantes no se publican en esta foto, porque la cadena de análisis no reprodujo sus valores de la v1.5.0 con la definición operativa de §5.2–§5.3. El resto de métricas sí se reprodujo. Entre brazos, con una misma cadena, la intensidad media cambia como mucho 0,03 dB con la semilla 4.
+La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, el silencio digital entra en la media como valores de −300 dB. Frente a la v1.5.0, con la misma definición, la intensidad media cambia como mucho 0,03 dB con la semilla 4.
 
-Identidad en español contra la grabación de referencia (distancia de contorno de tono; desplazamiento firmado de la mediana): `es-corta` mediana F0 179,0 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st; `es-intermedia`, 175,6 Hz, 0,69 st, +0,18 st; `es-larga`, 174,5 Hz, 0,31 st, +0,06 st. En inglés, mediana F0 de 217,2 Hz (`en-corta`), 174,7 Hz (`en-intermedia`) y 192,9 Hz (`en-larga`). La grabación de referencia da mediana F0 173,8 Hz.
+Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` mediana F0 179,0 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,1 %; `es-intermedia`, 175,6 Hz, 0,69 st, +0,18 st, 7,4 %; `es-larga`, 174,5 Hz, 0,31 st, +0,06 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 516/1630/2776 Hz; `en-intermedia`, 174,7 Hz y 495/1878/2822 Hz; `en-larga`, 192,9 Hz y 498/1866/2833 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 470/1655/2727 Hz.
 
 Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,068 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector 0.52.0 (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra.
 

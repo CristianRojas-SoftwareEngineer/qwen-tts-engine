@@ -4,6 +4,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+### Corregido
+
+- **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto de la 1.6.0 publica sus valores con esa definición.
+
 ## [1.6.0] — 2026-12-10
 
 ### Añadido
