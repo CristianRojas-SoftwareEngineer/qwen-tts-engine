@@ -349,7 +349,7 @@ const WARM_UP_FRAMES: usize = 12;
 /// Síntesis corta y descartada al arrancar el servidor (único calentamiento).
 ///
 /// Deja `scratch` (Talker, Code Predictor y decoder) dimensionado y en caliente, para que la
-/// primera petición no pague el arranque en frío (~60–80 ms de TTFA). No cambia el audio de
+/// primera petición no pague el arranque en frío. No cambia el audio de
 /// las peticiones: cada una reinicia su estado y su semilla.
 pub fn warm_up(synth: &Synthesizer<'_>, scratch: &mut SessionScratch) {
     let req = SynthesisRequest {
