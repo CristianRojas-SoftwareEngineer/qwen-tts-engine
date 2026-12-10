@@ -26,7 +26,7 @@ pub struct QVoiceFile {
     /// Id de idioma (`lookup_language`), o 0 si la voz no tiene idioma.
     pub lang_id: u32,
     /// Ritmo de compensación de la voz al sintetizar (0,75 en las clonadas con la
-    /// técnica de tempo; 1,0 en la voz incorporada).
+    /// técnica de tempo y en la voz incorporada).
     pub compensation_rate: f32,
 }
 

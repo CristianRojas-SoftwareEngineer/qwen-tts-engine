@@ -96,7 +96,7 @@ Toda multiplicación cuantizada (`int8` y `q4_0`, tanto `matvec` como cada colum
 | | normas RMS, `matvec_bf16`, atención `f32` (con y sin ventana) y BF16 (en serie y repartida), RoPE, `f32_matvec_accum`, *snake* | **`L2_rel <= 1e-6`** (AVX2 da ≤ 6,2e-7) |
 | **Kernels `bf16`** (`--self-test`) | `matvec_bf16` vs `f32` ref | `max_rel < 1e-2` |
 | **Estirado `StretchStage`** | troceado arbitrario frente a por lotes | **Bit-idéntico** (la misma función determinista en ambos casos: suavizado previo y haz con retardo fijo se cierran por posición absoluta, no por trozo) |
-| **Pipeline E2E** (misma semilla/params) | 2 corridas independientes | **Bit-idéntico** entre corridas y entre los cuatro modos: CLI, CLI `--stdout`, `/v1/tts` y `/v1/tts/stream` dan el mismo PCM (mismo calendario de chunks y mismas rampas de borde, invariantes 3 y 5); también con marcado. Comprobado en las 4 combinaciones de idioma y longitud de la tabla de referencia. |
+| **Pipeline E2E** (misma semilla/params) | 2 corridas independientes | **Bit-idéntico** entre corridas y entre los cuatro modos: CLI, CLI `--stdout`, `/v1/tts` y `/v1/tts/stream` dan el mismo PCM (mismo calendario de chunks y mismas rampas de borde, invariantes 3 y 5); también con marcado. Comprobado en las seis frases de la tabla de referencia. |
 
 ### Audio de referencia (x86-64)
 
