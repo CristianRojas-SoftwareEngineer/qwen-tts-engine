@@ -22,7 +22,7 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 | Campo | Valor |
 |---|---|
 | Versión | `1.5.0` (tag `v1.5.0`, commit `06c55ae`) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `b9200c88e2351606…c6f782` |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `b9200c88e2351606…c6f782` (identifica el build que produjo la foto; reconstruir el mismo tag puede dar otro SHA-256 de ejecutable con el mismo PCM, véase la nota de reproducibilidad de §8) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
@@ -39,7 +39,7 @@ Toda medición que pretenda comparabilidad con este baseline cumple:
 2. **Servidor persistente por brazo.** La carga del modelo (~0,6 s) queda fuera de los tiempos medidos; se descarta un calentamiento por arranque.
 3. **Parámetros fijados e idénticos en ambos brazos:** `-j 4`, semilla 4, temperatura 0,45 (o la de defecto vigente, declarada), idioma por texto y ritmo de petición 1.0. Todo lo demás queda como defecto de cada versión: eso es lo que define a un baseline «tal cual se publicó».
 4. **Intercalado ABBA.** Las repeticiones alternan el orden entre brazos para que la deriva térmica no favorezca a ninguno; se reportan medianas, nunca la mejor corrida. Con un solo brazo (reemisión de la foto de un baseline ya publicado), el intercalado degenera en alternar el orden Buffer/Stream entre corridas del mismo texto, como prescribe §7 paso 4.
-5. **Puerta de determinismo.** Antes de medir, la misma petición dos veces en cada brazo debe dar el mismo hash de PCM (sin cabecera de 44 B, 16 primeros hex del SHA-256, como define `pcm_hash` en `scripts/ci-common.sh`). Si no coincide, no se mide nada.
+5. **Puerta de determinismo.** Antes de medir, la misma petición dos veces en cada brazo debe dar el mismo hash de PCM (sin cabecera de 44 B, 16 primeros hex del SHA-256, como define `pcm_hash` en `scripts/ci-common.sh`). Si no coincide, no se mide nada. Con el corpus vigente, la puerta se abre sobre los seis textos contra sus hashes publicados en la tabla de referencia de `NUMERIC_CONTRACT.md`.
 6. **Identidad registrada.** Commits, hashes de binario y salida de `--caps`/`--self-test` de cada brazo se anotan junto a los resultados.
 7. **Registro incremental y cierre limpio.** Cada corrida se anota y persiste al terminarla; una tanda interrumpida se reanuda desde sus corridas persistidas o se repite entera, nunca se completa mezclando tandas. Al cerrar, el scratchpad de medición y el registro de su worktree se eliminan (`git worktree remove`).
 
@@ -78,7 +78,7 @@ Sin umbrales de magnitud predefinidos: una mejora consistente cuenta aunque sea 
 
 ### 5.2 Limpieza automática (Praat vía parselmouth)
 
-Los parámetros son los operativos siguientes, reutilizados sin alterar entre comparaciones. Antes de una tanda nueva se verifican reproduciendo una métrica ya publicada (p. ej. jitter y shimmer de una frase de referencia) sobre un WAV ya generado: si la reproducción no coincide, el pipeline no es el del catálogo y no se mide.
+Los parámetros son los operativos siguientes, reutilizados sin alterar entre comparaciones. Antes de una tanda nueva se verifican reproduciendo una métrica ya publicada (p. ej. jitter y shimmer de una frase de referencia) sobre el WAV de la misma frase generado en la tanda en curso, contra los valores publicados en §8.2: si la reproducción no coincide, el pipeline no es el del catálogo y no se mide.
 
 | Métrica | Definición operativa | Mejor |
 |---|---|---|
@@ -95,7 +95,7 @@ Pitch base de estas métricas: `to_pitch(time_step=0.01, pitch_floor=75, pitch_c
 |---|---|---|
 | Distancia de contorno de tono (st) | Percentiles 10/25/50/75/90 de la F0 sonora; RMS de `12·log2(p_k / p_k^ref)` en semitonos contra la grabación de referencia | Menor |
 | Desplazamiento firmado p50 (st) | `12·log2(p50 / p50^ref)`; el signo distingue voz más baja de más aguda, que la distancia no separa | |Desplazamiento| menor |
-| Mediana y rango de F0 | Mediana de frames sonoros (%) y rango p90−p10 en semitonos frente a la mediana | Distancia menor |
+| Mediana y rango de F0 | Mediana (p50) de la F0 sonora en Hz; rango p90−p10 en semitonos como `12·log2(p90/p10)` | Distancia menor |
 | Distancia de formantes (%) | Medias F1/F2/F3 voiced (Burg: 5 formantes, 5500 Hz, ventana 0,025 s; solo frames con pitch > 0, F1 > 100 y F2 > 300); RMS de las tres diferencias % contra la grabación de referencia | Menor |
 | Bandas LTAS | Fracción de energía 0–1, 1–3, 3–6 y 6–12 kHz del espectro de potencia | Diagnóstico |
 | Coseno de perfil | Coseno del x-vector clonado contra el de la base y contra el de la voz anterior | Contexto (proxy débil) |
@@ -120,7 +120,7 @@ La **prosodia percibida** (naturalidad del ritmo y la entonación) no tiene mét
 
 ### 5.5 Integridad verbal (ASR)
 
-AI Voice-Interconnector con su modelo Parakeet V3 en local (`speech transcribe --source-language <es|en> --json --no-daemon`, sin limpieza previa del audio), con el idioma forzado por texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
+AI Voice-Interconnector con su modelo Parakeet V3 en local (`speech transcribe --source-language <es|en> --json --no-daemon`, sin limpieza previa del audio), con el idioma forzado por texto. Se registra la versión de AI Voice-Interconnector usada junto a los resultados (la foto de §8 se midió con la 0.52.0), y la salida de Parakeet se comprueba determinista repitiendo una transcripción y exigiendo el mismo texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
 
 ### 5.6 Nivel y recorte
 
@@ -128,11 +128,11 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 ## 6. Optimización multiobjetivo y frontera de Pareto
 
-**Definiciones.** Una configuración **domina** a otra si mejora al menos una métrica primaria sin regresión consistente en ninguna. Una **mejora consistente** en una métrica es: la mediana del Δ pareado por texto a favor y signo favorable en al menos 3 de 5 textos (mayoría); una **regresión consistente** es el signo contrario con la misma fuerza. **No hay umbrales de magnitud**: ninguna mejora consistente se descarta por pequeña y ninguna regresión consistente se acepta por pequeña sin declararla.
+**Definiciones.** Una configuración **domina** a otra si mejora al menos una métrica primaria sin regresión consistente en ninguna (las métricas primarias son las del núcleo decisional publicado en §8.2). Una **mejora consistente** en una métrica es: la mediana del Δ pareado por texto a favor y signo favorable en más de la mitad de los textos evaluados (al menos 4 de los 6 del corpus vigente); una **regresión consistente** es el signo contrario con la misma fuerza. **No hay umbrales de magnitud**: ninguna mejora consistente se descarta por pequeña y ninguna regresión consistente se acepta por pequeña sin declararla.
 
 **Clasificación de candidatas** contra la referencia declarada (base actual): *mejora neta sin regresión* (≥1 mejora consistente y ninguna regresión consistente en las primarias), *mixta* (≥1 mejora y ≥1 regresión consistentes) o *sin mejora neta*. La **frontera de Pareto** es el conjunto de candidatas no dominadas por ninguna otra del conjunto explorado; la elección sobre la frontera no la resuelve ninguna métrica: la resuelve el caso de uso declarado y, en última instancia, la escucha.
 
-**Guardas contra el ruido de realización.** La generación es hipersensible al vector de voz: cualquier cambio voltea realizaciones por frase (prosodia, errores de palabra, defectos puntuales). Por eso toda candidata que reclame una mejora debe **validarse en textos reservados** no usados para ajustarla y **con una segunda semilla**; si el signo se invierte fuera del subconjunto de ajuste, era suerte de realización y la mejora no se declara.
+**Guardas contra el ruido de realización.** La generación es hipersensible al vector de voz: cualquier cambio voltea realizaciones por frase (prosodia, errores de palabra, defectos puntuales). Por eso toda candidata que reclame una mejora debe **validarse con una segunda semilla** (la misma configuración, distinta semilla de muestreo); si el signo se invierte con la segunda semilla, era suerte de realización y la mejora no se declara. El corpus de §4 es cerrado y no contiene textos reservados: la segunda semilla es la única guarda contra el ruido de realización.
 
 **Confirmación humana.** La escucha ciega e igualada en sonoridad, sobre una muestra representativa fijada por el análisis programático, es el criterio final de adopción y se reserva a ese momento: no se evalúa cada combinación de oído. Las métricas guían la búsqueda; el oído decide entre los puntos de la frontera.
 
@@ -144,36 +144,38 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 4. Medir velocidad por separado en los seis textos: mínimo 5 corridas válidas por texto y modo (Buffer y stream), alternando el modo entre corridas, servidor persistente y calentamiento descartado, con pared, TTFA y huecos medidos en el cliente (§3). Con un solo brazo (reemisión de la foto de un baseline publicado) no hay intercalado entre brazos: la alternancia entre modos es lo que reparte la deriva térmica.
 5. Medir calidad, identidad, tono y ASR con el catálogo de §5, una generación por texto gracias al determinismo, con el entorno de análisis del Anexo A verificado antes de generar.
 6. Agregar primero la mediana por texto de las repeticiones de velocidad; después, Δ pareados por métrica con conteo de signos entre textos y clasificación Pareto de §6.
-7. Validar la candidata en holdout y segunda semilla antes de declararla.
+7. Validar la candidata con una segunda semilla antes de declararla.
 8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
 9. Reportar con la plantilla del §8, declarando la atribución a nivel de producto completo (comparar baselines publicados no es una ablación por piezas) y cualquier regresión consistente, aunque sea pequeña.
 
 ## 8. Foto del baseline vigente (v1.5.0)
 
-Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los cuatro hashes preexistentes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
+Medición: reejecución sobre el binario publicado de la v1.5.0 (construido desde el tag `v1.5.0` en un worktree limpio; los hashes de la tabla de referencia se reprodujeron antes de medir), en el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, servidor persistente, cinco corridas válidas por texto y modo alternando el orden Buffer/Stream, con la captura de pared, TTFA y huecos en el cliente. Las tablas siguientes son las medianas de esa medición; los datos crudos por repetición no forman parte del árbol canónico. La justificación de aceptar esta voz frente a la anterior reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
 Reproducibilidad verificada con una segunda tanda completa bajo el mismo protocolo (binario reconstruido desde el mismo tag, sin que el SHA-256 del ejecutable coincida con el de §2): los seis hashes de PCM se reprodujeron byte a byte y las métricas de calidad de §8.2 se recalcularon idénticas tras el redondeo en las 48 celdas. El ASR se re-midió después sustituyendo faster-whisper por Parakeet vía AI Voice-Interconnector (§5.5 y §8.2). En velocidad, la repetición en frío quedó dentro del +2 % de las medianas de esta tabla en los textos cortos; las tandas encadenadas después en la misma sesión se degradaron entre un 5 % y un 9 % por la carga sostenida de la propia medición repetida, así que se conserva esta medición en limpio como foto vigente.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
-| Texto | Modo | Pared (s) | Duración (s) | RTF | TTFA (ms) |
-|---|---|---|---|---|---|
-| `en-corta` | Buffer | 1,96 | 3,14 | 0,625 | — |
-| `en-corta` | Stream | 1,96 | 3,14 | 0,625 | 648 |
-| `en-intermedia` | Buffer | 4,65 | 8,19 | 0,568 | — |
-| `en-intermedia` | Stream | 4,68 | 8,19 | 0,571 | 1029 |
-| `en-larga` | Buffer | 6,71 | 12,42 | 0,540 | — |
-| `en-larga` | Stream | 6,81 | 12,42 | 0,549 | 1072 |
-| `es-corta` | Buffer | 2,13 | 3,18 | 0,670 | — |
-| `es-corta` | Stream | 2,14 | 3,18 | 0,675 | 1020 |
-| `es-intermedia` | Buffer | 4,61 | 8,23 | 0,560 | — |
-| `es-intermedia` | Stream | 4,59 | 8,23 | 0,557 | 828 |
-| `es-larga` | Buffer | 7,52 | 14,55 | 0,517 | — |
-| `es-larga` | Stream | 7,49 | 14,55 | 0,515 | 821 |
+| Texto | Modo | Pared (s) | Duración (s) | Frames generados | RTF | TTFA (ms) |
+|---|---|---|---|---|---|---|
+| `en-corta` | Buffer | 1,96 | 3,14 | 32 | 0,625 | — |
+| `en-corta` | Stream | 1,96 | 3,14 | 32 | 0,625 | 648 |
+| `en-intermedia` | Buffer | 4,65 | 8,19 | 85 | 0,568 | — |
+| `en-intermedia` | Stream | 4,68 | 8,19 | 85 | 0,571 | 1029 |
+| `en-larga` | Buffer | 6,71 | 12,42 | 127 | 0,540 | — |
+| `en-larga` | Stream | 6,81 | 12,42 | 127 | 0,549 | 1072 |
+| `es-corta` | Buffer | 2,13 | 3,18 | 36 | 0,670 | — |
+| `es-corta` | Stream | 2,14 | 3,18 | 36 | 0,675 | 1020 |
+| `es-intermedia` | Buffer | 4,61 | 8,23 | 85 | 0,560 | — |
+| `es-intermedia` | Stream | 4,59 | 8,23 | 85 | 0,557 | 828 |
+| `es-larga` | Buffer | 7,52 | 14,55 | 145 | 0,517 | — |
+| `es-larga` | Stream | 7,49 | 14,55 | 145 | 0,515 | 821 |
 
-Stalls en streaming: ninguno en 30 corridas; huecos máximos entre chunks entre 232 y 462 ms según texto.
+Stalls en streaming: ninguno en 30 corridas; huecos máximos entre chunks entre 232 y 462 ms según texto. Los frames generados son únicos por síntesis (la generación es idéntica en ambos modos) y se contaron sobre el mismo binario del tag con los hashes de PCM verificados.
 
 ### 8.2 Calidad de la voz actual (por texto)
+
+Esta tabla publica el núcleo decisional del catálogo (§5); el resto de métricas del catálogo se mide cuando una comparación lo necesita.
 
 | Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Intensidad media ± desv. (dB) | Fry (%) | Cola (dB) |
 |---|---|---|---|---|---|---|---|
@@ -186,13 +188,13 @@ Stalls en streaming: ninguno en 30 corridas; huecos máximos entre chunks entre 
 
 La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, el silencio digital entra en la media como valores de −300 dB.
 
-Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medias F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
+Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` medianas F0 178,9 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,8 %; `es-intermedia`, 174,0 Hz, 0,63 st, +0,02 st, 7,2 %; `es-larga`, 174,8 Hz, 0,29 st, +0,10 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 521/1623/2759 Hz; `en-intermedia`, 174,7 Hz y 494/1876/2822 Hz; `en-larga`, 192,4 Hz y 508/1878/2849 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 471/1652/2724 Hz.
 
 Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,069 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra con Parakeet, donde faster-whisper oía «tolker».
 
 ## 9. Cómo relevar el baseline
 
-Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación en holdout y segunda semilla y confirmación por escucha de la candidata.
+Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación con una segunda semilla y confirmación por escucha de la candidata.
 
 ## Anexo A. Reproducción mínima
 
@@ -215,7 +217,8 @@ Entorno de análisis de métricas: Python con parselmouth y AI Voice-Interconnec
 | Pared, RTF, TTFA, huecos, stalls, frames | Menor |
 | Duración entregada | Contexto (no es un objetivo) |
 | HNR | Mayor |
-| Jitter, shimmer, vocal fry | Menor |
+| Jitter local, jitter rap, shimmer, vocal fry | Menor |
+| Intensidad | Contexto |
 | Distancia de tono, |desplazamiento p50|, distancia de formantes | Menor |
 | Cola (dB) | Más cercano a 0 |
 | ASR faltantes/sobrantes | Menor |
