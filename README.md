@@ -182,12 +182,12 @@ cargo build -p qwen-app --release
 
 ### 2. Clonación de voz
 
-El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). El audio de referencia debe ser **WAV PCM mono de 16 bits a 24 kHz**; con cualquier otro formato, el error da el comando `ffmpeg` que lo convierte (por ejemplo, `ffmpeg -i entrada.mp3 -ar 24000 -ac 1 ref_24k.wav`).
+El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). El audio de referencia puede ser **WAV** de cualquier frecuencia, número de canales y profundidad (entera o flotante), **FLAC**, **MP3**, **Ogg Vorbis** o **M4A** (AAC o ALAC): el motor lo decodifica, mezcla a mono y remuestrea a 24 kHz por su cuenta, sin conversión previa. Un archivo con pista de vídeo u otro formato no admitido se rechaza con un mensaje que nombra los formatos admitidos.
 
 ```bash
 # 1. Extraer perfil .qvoice reutilizable y sintetizar el primer audio
 ./target/release/qwen_tts -d models/qwen3-tts-0.6b-base -j 4 \
-  --ref-audio ref_24k.wav \
+  --ref-audio mi_grabacion.mp3 \
   --save-voice mi_voz.qvoice -l Spanish --text "Hola, esta es mi voz clonada." -o clon.wav
 
 # 2. Reutilizar el perfil guardado (sin volver a codificar la referencia)
