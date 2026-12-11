@@ -501,7 +501,7 @@ fn contract_with_model() {
     let tmp = guard.path();
 
     // 1. Referencia de clonado: la voz `default` dice una frase; sale en WAV PCM mono de
-    // 16 bits a 24 kHz. De ahí se derivan una versión estéreo y otra a 48 kHz.
+    // 16 bits a 24 kHz.
     let ref24 = tmp.join("ref24.wav");
     let out = command(&[
         "-d",

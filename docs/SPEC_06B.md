@@ -86,7 +86,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 
 - **Tamaño**: `4116` bytes justos. El nombre de la voz es el del archivo (sin `.qvoice`).
 - **La lectura falla** (con un mensaje que nombra la ruta) si el `magic` no coincide, la versión no es `7`, `enc_dim != 1024`, `lang_id` o `compensation_rate` son inválidos, el archivo está truncado o sobran bytes al final.
-- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `14015110…933b3c`, clonado por el motor desde `assets/Speech Sampler.wav` con la referencia comprimida en dominio mel a 1,5× con la media generalizada p=0,95 y compensación 0,75 (el lector de la referencia convierte cualquier formato de audio admitido a mono de 24 kHz; véase [ADR-009](adr/009-reference-audio-input.md)); véase [ADR-008](adr/008-synthesis-tempo.md)) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`).
+- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `14015110…933b3c`) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`) con compensación 0,75. Es el que da clonar con el motor `assets/Speech Sampler.wav`: el lector de la referencia la convierte a mono de 24 kHz ([ADR-009](adr/009-reference-audio-input.md)) y la extracción comprime su mel a 1,5× con la media generalizada p=0,95 ([ADR-008](adr/008-synthesis-tempo.md)).
 
 ---
 
@@ -110,6 +110,8 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 | `italian` | `2070` |
 | `portuguese` | `2071` |
 
+El idioma es independiente de la voz: cualquier voz sintetiza en los diez. El diseño y las mediciones de calidad cubren español e inglés ([ADR-010](adr/010-acotacion-de-idiomas.md)).
+
 ### 4.2 Estructura del *prefill* (`qwen-engine/src/prompt.rs`)
 
 - **Prefijo de rol**: `[151644, 77091, 198]` (`<|im_start|>assistant\n`).
@@ -122,7 +124,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 
 **Texto por pasos.** El texto entra un token por paso, como en el modo por defecto de la implementación oficial (`non_streaming_mode=False`). Los `N−1` tokens restantes del texto y `tts_eos` (`N` entradas en total, con `N` el número de tokens del texto) se suman a la entrada de los pasos 0, 1, 2… del bucle, uno por paso, y a partir de ahí la entrada solo lleva `tts_pad`. Cada paso parte de su entrada habitual (los 16 códigos del frame anterior más `tts_pad`) y le suma `text_proj(token) - tts_pad` (o `tts_eos - tts_pad`), restando en `f32` elemento a elemento. Eso fija el orden de redondeo con el que se validó el audio. El límite de longitud cuenta las posiciones que necesita el texto: `10 + N <= ROPE_MAX_POS`.
 
-### 4.3 Recorte, refuerzo, silencio inicial y retención de EOS, muestreo y marcado
+### 4.3 Extracción del x-vector, refuerzo y retención de EOS, silencio inicial, muestreo y marcado
 
 - **Extracción del x-vector (`clone_voice_from_samples`)**: el espectrograma mel se calcula sobre la referencia tal cual, sin preprocesado de la señal, y se comprime a `1,5×` en el dominio mel con la media generalizada de exponente `0,95` ponderada por área sobre el span de 1,5 frames (`ln(Σw·exp(0,95·mel)/Σw)/0,95`) antes del ECAPA-TDNN (`compress_mel_frames`); el perfil guarda la compensación `0.75` (ADR-008).
 - **Refuerzo de EOS (`pipeline.rs`)**: `expected = text_content_len * 3`. Si `0 < text_content_len <= 11`: `start = expected * 3 / 2`, aplica `+1.0/frame` (tope `+15.0`) cuando `frame > start`. Si `> 11`: `start = expected * 2`, aplica `+0.5/frame` (tope `+10.0`) cuando `frame > start`. Suprime tokens `>= 2048` excepto `CODEC_EOS`, y suprime `CODEC_EOS` para `frame < 2`.

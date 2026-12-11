@@ -319,7 +319,7 @@ La documentación sigue el modelo **Diátaxis** para separar guías prácticas, 
 | [`docs/adr/007-default-temperature-and-reference-duration.md`](docs/adr/007-default-temperature-and-reference-duration.md) | ADR | Mantenedores | Temperatura por defecto 0,45 (menos voz crujiente al cierre de las frases) y duración recomendada de la referencia de clonación (al menos 5 s). |
 | [`docs/adr/008-synthesis-tempo.md`](docs/adr/008-synthesis-tempo.md) | ADR | Mantenedores | Tempo de síntesis por referencia acelerada a 1,5× con compensación 0,75 y estirado en dos pasadas en el productor común. |
 | [`docs/adr/009-reference-audio-input.md`](docs/adr/009-reference-audio-input.md) | ADR | Mantenedores | Entrada de la referencia de clonación en cualquier formato de audio, convertida por el propio motor. |
-| [`docs/adr/010-acotacion-de-idiomas.md`](docs/adr/010-acotacion-de-idiomas.md) | ADR | Mantenedores | Acotación del diseño, la medición y la documentación a español e inglés por coste de evaluación; los diez idiomas del contrato ya funcionan sin rediseño. |
+| [`docs/adr/010-acotacion-de-idiomas.md`](docs/adr/010-acotacion-de-idiomas.md) | ADR | Mantenedores | Acotación del diseño, la medición y la documentación a español e inglés por coste de evaluación; los diez idiomas del contrato funcionan sin rediseño. |
 
 ---
 

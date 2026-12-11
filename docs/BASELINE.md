@@ -24,7 +24,7 @@ El baseline de una release puede medirse sobre su **commit candidato**, el que y
 | Campo | Valor |
 |---|---|
 | Versión | `2.1.1` (tag `v2.1.1`), medida sobre su commit candidato (ver el manifiesto en git); mismo PCM que la 2.1.0 (identidad de PCM, §9) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el commit candidato en un worktree limpio; el construido desde ese commit (identifica el build que produjo la foto; reconstruir el mismo commit puede dar otro SHA-256 de ejecutable con el mismo PCM) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el commit candidato en un worktree limpio (identifica el build que produjo la foto; reconstruir el mismo commit puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `14015110…933b3c`, norma 10,9431), clonado por el motor desde `assets/Speech Sampler.wav`, compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
@@ -49,7 +49,7 @@ Definiciones de tiempo: **pared** es el tiempo de la petición completa en el se
 
 ## 4. Corpus de evaluación
 
-Seis textos cerrados: una síntesis corta, una intermedia y una larga por idioma. Son las seis frases de la tabla «Audio de referencia (x86-64)» del contrato numérico, cuyo hash publicado actúa como ancla de no-regresión. El identificador expresa solo idioma y longitud.
+Seis textos cerrados: una síntesis corta, una intermedia y una larga en cada uno de los dos idiomas que el producto mide, español e inglés ([ADR-010](adr/010-acotacion-de-idiomas.md)). Son las seis frases de la tabla «Audio de referencia (x86-64)» del contrato numérico, cuyo hash publicado actúa como ancla de no-regresión. El identificador expresa solo idioma y longitud.
 
 | ID | Idioma | Texto |
 |---|---|---|
@@ -72,7 +72,7 @@ Sin umbrales de magnitud predefinidos: una mejora consistente cuenta aunque sea 
 |---|---|---|
 | Pared Buffer (s) | Tiempo de `POST /v1/tts` en servidor persistente | Menor |
 | Pared stream (s) | Tiempo hasta el terminador de `POST /v1/tts/stream` | Menor |
-| Duración entregada (s) | Muestras PCM / 24000 | Contexto (verdes: más corto no es mejor por sí mismo) |
+| Duración entregada (s) | Muestras PCM / 24000 | Contexto (más corto no es mejor por sí mismo) |
 | RTF Buffer / stream | Pared / duración entregada, por modo | Menor |
 | TTFA (ms) | Instante en el cliente del primer chunk no vacío desde el envío (§3) | Menor |
 | Inicio sin cortes (ms) | Máximo, sobre los fragmentos, de `llegada_i − audio entregado antes de i`, medido en el cliente (§3) | Menor |
@@ -123,7 +123,7 @@ La **prosodia percibida** (naturalidad del ritmo y la entonación) no tiene mét
 
 ### 5.5 Integridad verbal (ASR)
 
-AI Voice-Interconnector con su modelo Parakeet V3 en local (`speech transcribe --source-language <es|en> --json --no-daemon`, sin limpieza previa del audio), con el idioma forzado por texto. Se registra la versión de AI Voice-Interconnector usada junto a los resultados (la foto de §8 se midió con la 0.52.0), y la salida de Parakeet se comprueba determinista repitiendo una transcripción y exigiendo el mismo texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
+Transcripción local con el modelo Parakeet V3, sin limpieza previa del audio y con el idioma forzado por texto. La herramienta de transcripción y su versión se registran junto a los resultados, y su salida se comprueba determinista repitiendo una transcripción y exigiendo el mismo texto. Normalización: NFKD, minúsculas, sin diacríticos, tokens `[a-z0-9]+`; comparación por `difflib.SequenceMatcher` contra el texto del corpus. Se cuentan palabras faltantes y sobrantes por texto y se atribuye a una configuración solo la **diferencia pareada** contra la base (los errores de generación preexistentes se cancelan en la resta).
 
 ### 5.6 Nivel y recorte
 
@@ -153,9 +153,9 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 ## 8. Foto del baseline vigente (v2.1.1)
 
-Medición: la de la foto v2.0.0 de velocidad (§8.1 y §10) se hereda por la regla de §9 (el código de síntesis es idéntico y los fotogramas por segundo de audio medios de los seis textos con las semillas 4 y 7 —10,42 frente a 10,39— coinciden dentro del suelo de ruido entre semillas del saliente, 10,40 frente a 10,38); la calidad, la identidad y el ASR de §8.2 se midieron de nuevo sobre la voz regenerada, con la evaluación de la conversión de la referencia que motivó el cambio (véanse la justificación de la voz en el [ADR-008](adr/008-synthesis-tempo.md) y la del lector en el [ADR-009](adr/009-reference-audio-input.md)). La calidad se midió con el corpus de §4, semillas 4 y 7, temperatura 0,45, voz incorporada y sin limpieza previa; la identidad de la voz se midió con ECAPA de SpeechBrain con el modelo speechbrain/spkrec-ecapa-voxceleb contra la grabación de referencia.
+Medición: la velocidad (§8.1) y los requisitos (§10.2, §11.1) son los de la foto v2.0.0, heredados por la regla de §9: el código de síntesis es idéntico y los fotogramas por segundo de audio medios de los seis textos con las semillas 4 y 7 —10,42 con la voz vigente frente a 10,39 con la de la 2.0.0— coinciden dentro del suelo de ruido entre semillas de la 2.0.0 (10,40 frente a 10,38). La calidad, la identidad y el ASR de §8.2 están medidos sobre la voz `default` vigente (su origen, en el [ADR-008](adr/008-synthesis-tempo.md) y el [ADR-009](adr/009-reference-audio-input.md)). La calidad se midió con el corpus de §4, semillas 4 y 7, temperatura 0,45, voz incorporada y sin limpieza previa; la identidad de la voz se midió con ECAPA de SpeechBrain con el modelo speechbrain/spkrec-ecapa-voxceleb contra la grabación de referencia.
 
-### 8.1 Velocidad y entrega (medianas de 5 corridas)
+### 8.1 Velocidad y entrega (medianas de 5 corridas, heredadas de la 2.0.0)
 
 | Texto | Modo | Pared (s) | Duración (s) | Frames generados | RTF | TTFA (ms) | Inicio sin cortes (ms) |
 |---|---|---|---|---|---|---|---|
@@ -172,7 +172,7 @@ Medición: la de la foto v2.0.0 de velocidad (§8.1 y §10) se hereda por la reg
 | `es-larga` | Buffer | 7,25 | 14,55 | 145 | 0,498 | — | — |
 | `es-larga` | Stream | 7,18 | 14,55 | 145 | 0,494 | 782 | 782 |
 
-§8.1 y §10.2–§11.1 se heredan de la v2.0.0 por la regla de §9: el código de síntesis es idéntico y los fotogramas por segundo de audio medios coinciden dentro del suelo de ruido entre semillas. Stalls en streaming: uno en 30 corridas (en `en-corta`). Huecos máximos entre chunks entre 200 y 428 ms según texto (medianas). Los frames generados son los de la generación de cada texto, idéntica en ambos modos y en ambas versiones (mismo PCM).
+Las duraciones y los frames de esta tabla son los de la voz incorporada de la 2.0.0, idénticos en ambos modos; con la voz vigente, las duraciones de cada texto son las de la tabla «Audio de referencia (x86-64)» de `NUMERIC_CONTRACT.md`, y su RTF se hereda por la regla de §9. Stalls en streaming: uno en 30 corridas (en `en-corta`). Huecos máximos entre chunks entre 200 y 428 ms según texto (medianas).
 
 ### 8.2 Calidad de la voz actual (por texto)
 
@@ -191,7 +191,7 @@ La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, e
 
 Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` mediana F0 193,5 Hz, distancia de tono 3,33 st, desplazamiento +1,69 st, distancia de formantes 10,5 %; `es-intermedia`, 178,8 Hz, 0,96 st, +0,49 st, 5,6 %; `es-larga`, 170,5 Hz, 0,44 st, −0,33 st, 6,2 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 241,4 Hz y formantes F1/F2/F3 516/1634/2809 Hz; `en-intermedia`, 166,2 Hz y 452/1903/2804 Hz; `en-larga`, 192,1 Hz y 495/1867/2809 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 470/1655/2727 Hz.
 
-Sin recorte en ningún WAV (pico máximo 0,529, en `en-corta`; RMS entre 0,066 y 0,082 según texto). Similitud ECAPA de SpeechBrain contra la grabación de referencia (media de las semillas 4 y 7 por texto): entre 0,46 y 0,79 según el texto, sin regresión consistente frente a la voz anterior dentro del suelo de ruido entre semillas. ASR sobre el corpus con Parakeet vía AI Voice-Interconnector 0.52.0 (§5.5): una pérdida atribuible frente a la voz anterior («tolker» por «talker» en `es-larga` con semilla 4) y las sustituciones preexistentes («poses» por «pauses» en `en-intermedia`, «token» por «talker» en `en-larga`); `es-larga` se transcribe íntegra con semilla 7.
+Sin recorte en ningún WAV (pico máximo 0,529, en `en-corta`; RMS entre 0,066 y 0,082 según texto). Similitud ECAPA de SpeechBrain contra la grabación de referencia (media de las semillas 4 y 7 por texto): entre 0,46 y 0,79 según el texto, sin regresión consistente frente a la voz del baseline saliente (2.0.0) dentro del suelo de ruido entre semillas. ASR sobre el corpus con Parakeet V3 (§5.5): una pérdida atribuible frente a la voz del baseline saliente («tolker» por «talker» en `es-larga` con semilla 4) y las sustituciones preexistentes («poses» por «pauses» en `en-intermedia`, «token» por «talker» en `en-larga`); `es-larga` se transcribe íntegra con semilla 7.
 
 ## 9. Cómo relevar el baseline
 
@@ -218,7 +218,7 @@ Responde si un equipo sintetiza en tiempo real según sus núcleos y la carga de
 
 ### 10.2 Resultados heredados de la 2.0.0 por §9
 
-Medianas de 5 bloques por celda sobre el corpus completo, en ambos modos, con el binario del commit candidato (§2) y la puerta de hashes superada en cada configuración (con `-j 6` y `-j 2` el PCM es otro, determinista). La celda de 8 núcleos con `-j 4` sin carga es el brazo 2.0.0 de §8. La tanda se interrumpió una vez por un reinicio del equipo y se reanudó desde sus corridas persistidas (§3, control 7).
+Medianas de 5 bloques por celda sobre el corpus completo, en ambos modos, con el binario del commit candidato (§2) y la puerta de hashes superada en cada configuración (con `-j 6` y `-j 2` el PCM es otro, determinista). La celda de 8 núcleos con `-j 4` sin carga es la de §8.1.
 
 | Núcleos | `-j` | Carga | RTF (medianas, mín.–máx.) | Tiempo real | Inicio sin cortes máx. (s) | Stalls en 30 corridas Stream |
 |---|---|---|---|---|---|---|
@@ -281,7 +281,7 @@ cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
 
 Medición por brazo: servidor persistente (`-j 4 --serve <puerto>`), un calentamiento descartado, y peticiones `POST /v1/tts` / `POST /v1/tts/stream` con `{"text", "language", "seed": 4, "temperature": 0.45}`, con pared, TTFA y huecos medidos en el cliente (§3). La puerta de determinismo exige dos generaciones idénticas en hash de PCM antes de empezar. Cada corrida se persiste al terminarla (§3, control 7).
 
-Entorno de análisis de métricas: Python con parselmouth y AI Voice-Interconnector con su modelo Parakeet V3 provisionado (`speech transcribe`, sin daemon) disponibles antes de generar los WAV, verificados reproduciendo una métrica ya publicada (§5.2); la grabación de referencia de §5.3 debe estar disponible en el árbol de trabajo. Al terminar la tanda, eliminar el scratchpad y desregistrar su worktree con `git worktree remove --force <ruta>`.
+Entorno de análisis de métricas: Python con parselmouth y la transcripción local con Parakeet V3 de §5.5, disponibles antes de generar los WAV, verificados reproduciendo una métrica ya publicada (§5.2); la grabación de referencia de §5.3 debe estar disponible en el árbol de trabajo. Al terminar la tanda, eliminar el scratchpad y desregistrar su worktree con `git worktree remove --force <ruta>`.
 
 ## Anexo B. Glosario rápido de direcciones
 

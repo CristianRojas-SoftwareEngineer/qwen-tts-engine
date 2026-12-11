@@ -24,7 +24,7 @@
 |---|---|---|
 | **`qwen-kernels`** | `aligned`, `caps`, `pool`, `ftz`, `blas`, `quant`, `simd/{scalar,avx2,neon}` *(internos del crate)*, `dispatch`, `selftest`. | **Permitido y aislado** (intrínsecos `AVX2+FMA` y NEON, `asm!` para `SDOT`, `std::alloc`, `MXCSR`/`FPCR`, FFI BLAS); la API segura `KernelDispatch` valida límites antes de despachar. |
 | **`qwen-core`** | `config`, `error`, `mmap_store`, `tokenizer`, `sampling`, `qvoice`, `markup`. | **Solo `Mmap::map` y cast de slices alineadas** en `mmap_store.rs`; resto 100 % seguro. |
-| **`qwen-engine`** | `model`, `talker`, `code_predictor`, `speech_decoder`, `voice`, `voice_clone`, `request`, `prompt`, `synth`, `compose`, `audio`, `pipeline`, `error`. | **`#![forbid(unsafe_code)]`** |
+| **`qwen-engine`** | `model`, `talker`, `code_predictor`, `speech_decoder`, `voice`, `voice_clone`, `reference_audio`, `request`, `prompt`, `synth`, `compose`, `audio`, `pipeline`, `error`. | **`#![forbid(unsafe_code)]`** |
 | **`qwen-app`** | `main`, `cli`, `request`, `affinity`, `build.rs` + manifiesto UTF-8, `modes/{mod,single,serve,voice_cmd,diag}`, `server/{mod,http,validation}`. | **Solo llamada puntual** a Win32 (`SetProcessAffinityMask` / `GetLogicalProcessorInformationEx`). |
 
 ---

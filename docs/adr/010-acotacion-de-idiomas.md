@@ -1,6 +1,6 @@
 # ADR-010: Acotación del diseño, la medición y la documentación a español e inglés
 
-> El producto está diseñado, testeado y medido únicamente en español e inglés por una decisión deliberada de acotación: concentrar el tiempo de medición y evolución del núcleo funcional en dos idiomas en lugar de arrastrar la evaluación de diez en cada iteración. El contrato acepta diez idiomas y el modelo sintetiza bien los ocho restantes con cualquier voz clonada —comprobado a la escucha el 2026-12-11—, así que extender el producto a los diez no es un rediseño: faltan solo las mediciones y ampliar la documentación.
+> El producto está diseñado, testeado y medido únicamente en español e inglés por una decisión deliberada de acotación: concentrar el tiempo de medición y evolución del núcleo funcional en dos idiomas en lugar de arrastrar la evaluación de diez en cada iteración. El contrato acepta diez idiomas y el modelo sintetiza bien los ocho restantes con una voz clonada en español —comprobado a la escucha con la voz `default` el 2026-12-11—, así que extender el producto a los diez no es un rediseño: faltan solo las mediciones y ampliar la documentación.
 
 ## Decisión
 
