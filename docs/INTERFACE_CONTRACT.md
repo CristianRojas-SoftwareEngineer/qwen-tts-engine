@@ -15,21 +15,21 @@
 | `-h`, `--help` | Imprime la ayuda de uso por `stderr` y termina. | `0` |
 | `--caps` | Inicializa el runtime con `-j`, imprime capacidades SIMD/hilos/BLAS a `stdout` y termina. | `0` |
 | `--self-test` | Ejecuta la batería numérica de kernels hacia `stdout`. | `0` si pasa, `1` si falla |
-| `--list-voices <dir>` | Lista los `.qvoice` de `<dir>` (o un archivo `.qvoice` puntual): por voz, archivo, idioma (`-` si no tiene) y tamaño. Un archivo que el lector rechaza (por ejemplo, una versión distinta de la 7) aparece con `no compatible: <mensaje>`. La voz `default` no se lista: no es un archivo. | `0` / `1` |
+| `--list-voices <directorio>` | Lista los `.qvoice` de `<directorio>` (o un archivo `.qvoice` puntual): por voz, archivo, idioma (`-` si no tiene) y tamaño. Un archivo que el lector rechaza (por ejemplo, una versión distinta de la 7) aparece con `no compatible: <mensaje>`. La voz `default` no se lista: no es un archivo. | `0` / `1` |
 
 ### 1.2 Flags de modelo, voz y muestreo
 
 | Categoría | Flag(s) | Por defecto | Contrato y validación |
 |---|---|---:|---|
-| **Modelo y texto** | `-d, --model-dir <path>` | *(obligatorio con modelo)* | Directorio del modelo Qwen3-TTS `0.6B` Base. Rechaza cualquier checkpoint que no sea Base (`exit 1`, con el mensaje `Este motor solo carga Qwen3-TTS 0.6B Base: <detalle>`). |
-| | `-t, --text <string>` | `None` | Obligatorio salvo `--serve` y `--save-voice` sin texto. |
-| | `-o, --output <path>` | `output.wav` | Ruta de salida WAV (24 kHz, PCM s16le mono). Lleva una rampa de entrada de 5 ms y otra de salida de 40 ms; el PCM es idéntico al de `--stdout` (`NUMERIC_CONTRACT.md` §4). |
-| **Voz e idioma** | `-l, --language <name>` | el de la voz cargada o, si no tiene, `Spanish` (`2054`) | Acepta 10 idiomas *sin distinguir mayúsculas*: `english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`. Una sola regla en todos los modos: el pedido (`-l`); si no hay, el idioma guardado en la voz (si es distinto de `0`; la voz `default` declara español); si tampoco, español. Desconocido → `exit 1`. |
+| **Modelo y texto** | `-d, --model-dir <ruta>` | *(obligatorio con modelo)* | Directorio del modelo Qwen3-TTS `0.6B` Base. Rechaza cualquier checkpoint que no sea Base (`exit 1`, con el mensaje `Este motor solo carga Qwen3-TTS 0.6B Base: <detalle>`). |
+| | `-t, --text <texto>` | `None` | Obligatorio salvo `--serve` y `--save-voice` sin texto. |
+| | `-o, --output <ruta>` | `output.wav` | Ruta de salida WAV (24 kHz, PCM s16le mono). Lleva una rampa de entrada de 5 ms y otra de salida de 40 ms; el PCM es idéntico al de `--stdout` (`NUMERIC_CONTRACT.md` §4). |
+| **Voz e idioma** | `-l, --language <nombre>` | el de la voz cargada o, si no tiene, `Spanish` (`2054`) | Acepta 10 idiomas *sin distinguir mayúsculas*: `english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`. Una sola regla en todos los modos: el pedido (`-l`); si no hay, el idioma guardado en la voz (si es distinto de `0`; la voz `default` declara español); si tampoco, español. Desconocido → `exit 1`. |
 | **Muestreo** | `-T, --temperature <f>` | `0.45` | Rango `[0.0, 2.0]`; `0.0` = voraz (siempre el código más probable). |
 | | `-k, --top-k <n>` | `50` | Número de candidatos más probables entre los que se muestrea, en `[0, 3072]`. |
 | | `-p, --top-p <f>` | `1.0` | Probabilidad acumulada máxima de esos candidatos, en `[0.0, 1.0]`. |
 | | `-r, --rep-penalty <f>` | `1.05` | Penalización de repetición sobre tokens previos en `[0.5, 2.0]`. |
-| | `--max-duration <secs>` | `None` | Debe ser `> 0`; el tope es `max(1, floor(secs · 12,5))` frames; sin el flag, `8192`; `≤ 0` → `exit 1`. |
+| | `--max-duration <segundos>` | `None` | Debe ser `> 0`; el tope es `max(1, floor(segundos · 12,5))` frames; sin el flag, `8192`; `≤ 0` → `exit 1`. |
 | | `--seed <n>` | `4` (`< 0` reloj) | Entero `0..=u32::MAX` fija semilla; omitido usa `DEFAULT_SEED = 4`; negativo usa reloj del sistema; `> u32::MAX` → `exit 1`. |
 
 **Cuantización**: no hay flags. El motor usa siempre el mismo perfil: Talker con el prefill en `BF16` y el decodificado paso a paso en `INT8`; Code Predictor con atención y `lm_head` en `INT8` y FFN en `Q4_0` (`[INT8+Q4_0-FFN]`).
@@ -47,9 +47,9 @@
 
 | Categoría | Flag(s) | Por defecto | Contrato y validación |
 |---|---|---|---|
-| **Clonación** | `--ref-audio <path>` | `None` | Lee la referencia antes de cargar el modelo y exige WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa falla con el comando `ffmpeg` para convertirla. La referencia se usa entera. Se recomiendan al menos 5 s de habla continua y limpia; el motor acepta referencias más cortas, pero su timbre se aleja del de una referencia larga (ADR-007). |
-| | `--save-voice <path>` | `None` | Guarda `.qvoice` v7; la voz se llama como el archivo (la extensión debe ser `.qvoice`; otra da `los archivos de voz deben ser .qvoice (se obtuvo <ruta>)`). Con idioma `-l` lo guarda; sin `-l` guarda «sin idioma». Sin `--text` ni `--serve`, crea el perfil y sale (`0`). Requiere `--ref-audio`. |
-| | `--load-voice <path>` | voz `default` incorporada | Carga `.qvoice` v7; la voz se llama como el archivo (sin extensión). Otra extensión o una versión distinta de la 7 → `exit 1`. Sin este flag ni `--ref-audio`, se usa la voz `default`. |
+| **Clonación** | `--ref-audio <ruta>` | `None` | Lee la referencia antes de cargar el modelo y exige WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa falla con el comando `ffmpeg` para convertirla. La referencia se usa entera. Se recomiendan al menos 5 s de habla continua y limpia; el motor acepta referencias más cortas, pero su timbre se aleja del de una referencia larga (ADR-007). |
+| | `--save-voice <ruta>` | `None` | Guarda `.qvoice` v7; la voz se llama como el archivo (la extensión debe ser `.qvoice`; otra da `los archivos de voz deben ser .qvoice (se obtuvo <ruta>)`). Con idioma `-l` lo guarda; sin `-l` guarda «sin idioma». Sin `--text` ni `--serve`, crea el perfil y sale (`0`). Requiere `--ref-audio`. |
+| | `--load-voice <ruta>` | voz `default` incorporada | Carga `.qvoice` v7; la voz se llama como el archivo (sin extensión). Otra extensión o una versión distinta de la 7 → `exit 1`. Sin este flag ni `--ref-audio`, se usa la voz `default`. |
 | | Reglas de las opciones de voz (valen en todos los modos; la primera que falle da `exit 1`) | | 1) `--ref-audio` con `--load-voice`; 2) `--save-voice` sin `--ref-audio`. Una voz clonada se llama como el archivo de `--save-voice` (sin extensión) o, si no se guarda, como el WAV de `--ref-audio`. |
 | **Marcado y estilo** | Marcado en `--text` | sin flag propio | Síntesis multitramo con pausas `[pause:<s>]`, `[break:<s>]`, `[0.5]` o `\|`, y muletillas como `[hmm]`. Sirve para la entrega completa y para `--stdout` (mismo PCM, `NUMERIC_CONTRACT.md` §4, invariante 5). Un texto solo de pausas, sin nada que hablar, es un error (`Composición: nada que sintetizar`) en las dos entregas. El texto se sintetiza con su punto final, con y sin marcado (también con `--no-compose`): si no termina en puntuación final, se le añade un `.` (`,`, `;` y `:` finales se sustituyen por `.`), y con marcado solo se cierra el último tramo hablado. |
 | | `--compose-pause <s>` | `0.12` | Pausa entre tramos hablados seguidos del texto con marcado (no se aplica junto a las muletillas, que se funden). |
@@ -59,7 +59,7 @@
 
 | Flag(s) | Por defecto | Contrato y validación |
 |---|---|---|
-| `--serve <port>` | `None` | Inicia el servidor HTTP en `<port>` (`> 0`). |
+| `--serve <puerto>` | `None` | Inicia el servidor HTTP en `<puerto>` (`> 0`). |
 | `--host <ipv4>` | `127.0.0.1` | Dirección `Ipv4Addr` validada antes de cargar el modelo. Inválida → `exit 1`. |
 | `--watch-stdin` | off | Vigila `stdin` en un hilo dedicado; al recibir EOF termina el proceso (`exit 0`). |
 | `-j, --threads <n>` | `0` *(auto)* | Hilos de cómputo (`0` = `min(ncpus, 4)`). |
@@ -71,7 +71,7 @@
 
 ### 2.1 Seguridad de red y límites
 
-- **Enlace por defecto**: `127.0.0.1:<port>` (solo expone otra interfaz con `--host`).
+- **Enlace por defecto**: `127.0.0.1:<puerto>` (solo expone otra interfaz con `--host`).
 - **Límite de cuerpo**: máximo `1 MiB` (`1_048_576` bytes) por petición HTTP. Si lo excede (o el `Content-Length` es inválido), la respuesta `400` llega aunque el cliente envíe el cuerpo entero: el servidor descarta lo que quede durante 2 s como máximo antes de cerrar, y mientras tanto la conexión siguiente espera (atiende una a la vez).
 - **Formato de error**: `{"error":"<causa>"}` con `Content-Type: application/json`.
 - **Una conexión a la vez**: el servidor atiende cada conexión en línea, con un único trabajador y sin cola.

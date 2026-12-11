@@ -410,18 +410,18 @@ fn post(port: u16, path: &str, body: &Value) -> HttpResponse {
     post_raw(port, path, &body.to_string())
 }
 
-fn assert_json_error(resp: &HttpResponse, status: u16, caso: &str) {
-    assert_eq!(resp.status, status, "{caso}: estado");
+fn assert_json_error(resp: &HttpResponse, status: u16, case: &str) {
+    assert_eq!(resp.status, status, "{case}: estado");
     assert!(
         resp.header("content-type")
             .is_some_and(|v| v.starts_with("application/json")),
-        "{caso}: Content-Type no es JSON"
+        "{case}: Content-Type no es JSON"
     );
     let value: Value =
-        serde_json::from_slice(&resp.body).unwrap_or_else(|_| panic!("{caso}: cuerpo no es JSON"));
+        serde_json::from_slice(&resp.body).unwrap_or_else(|_| panic!("{case}: cuerpo no es JSON"));
     assert!(
         value["error"].is_string(),
-        "{caso}: falta `error` de tipo cadena"
+        "{case}: falta `error` de tipo cadena"
     );
 }
 
@@ -553,7 +553,7 @@ fn contract_with_model() {
     write_wav(&ref_48k, 1, 48000, &rate48);
 
     // 2. Estéreo y 48 kHz como referencia salen con 1 antes de cargar el modelo.
-    for (nombre, wav_path) in [("estéreo", &ref_stereo), ("48 kHz", &ref_48k)] {
+    for (name, wav_path) in [("estéreo", &ref_stereo), ("48 kHz", &ref_48k)] {
         let out = tmp.join("rechazada.qvoice");
         let (code, elapsed) = run(
             &[
@@ -567,12 +567,12 @@ fn contract_with_model() {
             &[],
             Duration::from_secs(30),
         );
-        assert_eq!(code, Some(1), "referencia {nombre}");
+        assert_eq!(code, Some(1), "referencia {name}");
         assert!(
             elapsed < Duration::from_secs(2),
-            "referencia {nombre}: tardó {elapsed:?}"
+            "referencia {name}: tardó {elapsed:?}"
         );
-        assert!(!out.exists(), "referencia {nombre}: no debe dejar archivo");
+        assert!(!out.exists(), "referencia {name}: no debe dejar archivo");
     }
 
     // 3. Clonado con --watch-stdin y la entrada abierta hasta que el proceso termina.
@@ -590,9 +590,9 @@ fn contract_with_model() {
     cmd.stdin(Stdio::piped());
     let started = Instant::now();
     let mut child = cmd.spawn().expect("no se pudo lanzar el clonado");
-    let stdin_abierta = child.stdin.take();
+    let open_stdin = child.stdin.take();
     let (code, _) = wait_exit(&mut child, Duration::from_secs(300), started);
-    drop(stdin_abierta);
+    drop(open_stdin);
     assert_eq!(code, Some(0), "clonado con la entrada abierta");
     let qvoice = fs::read(&voice_ok).expect("el clonado no dejó el .qvoice");
     assert_eq!(qvoice.len(), 4116);
@@ -633,8 +633,8 @@ fn contract_with_model() {
     let (code, elapsed) = wait_exit(&mut child, Duration::from_secs(60), started);
     assert_eq!(code, Some(0), "clonado abandonado");
     assert!(elapsed < Duration::from_secs(5), "tardó {elapsed:?}");
-    let valido = fs::metadata(&voice_abandoned).is_ok_and(|m| m.len() == 4116);
-    assert!(!valido, "no debe quedar un .qvoice válido");
+    let is_valid = fs::metadata(&voice_abandoned).is_ok_and(|m| m.len() == 4116);
+    assert!(!is_valid, "no debe quedar un .qvoice válido");
 
     // 5. Servidor.
     let mut server = Server::start(&model);
@@ -676,7 +676,7 @@ fn contract_with_model() {
     );
 
     // 7. Peticiones inválidas: 400 con `error` de tipo cadena y JSON.
-    let casos: Vec<(&str, &str, Value)> = vec![
+    let cases: Vec<(&str, &str, Value)> = vec![
         (
             "campo desconocido",
             "/v1/tts",
@@ -729,8 +729,8 @@ fn contract_with_model() {
             json!({"text": "Hola.", "temperature": -1.0}),
         ),
     ];
-    for (caso, path, body) in &casos {
-        assert_json_error(&post(port, path, body), 400, caso);
+    for (case, path, body) in &cases {
+        assert_json_error(&post(port, path, body), 400, case);
     }
     assert_json_error(&post_raw(port, "/v1/tts", "{"), 400, "JSON inválido");
     assert_json_error(
@@ -747,14 +747,14 @@ fn contract_with_model() {
         "Content-Length: abc",
     );
     // Un cuerpo de 4 MiB enviado entero: el 400 llega aunque el cliente siga enviando.
-    let mut grande =
+    let mut large_body =
         b"POST /v1/tts HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4194304\r\n\r\n".to_vec();
-    grande.extend(std::iter::repeat_n(b'a', 4 * 1024 * 1024));
-    for intento in 0..3 {
+    large_body.extend(std::iter::repeat_n(b'a', 4 * 1024 * 1024));
+    for attempt in 0..3 {
         assert_json_error(
-            &exchange(port, &grande),
+            &exchange(port, &large_body),
             400,
-            &format!("cuerpo de 4 MiB, intento {intento}"),
+            &format!("cuerpo de 4 MiB, intento {attempt}"),
         );
     }
 
@@ -778,10 +778,10 @@ fn contract_with_model() {
     assert!(stream.terminated, "falta el fragmento final de tamaño cero");
 
     // 9. Texto solo de pausas: el stream termina sin terminador y /v1/tts responde 500.
-    let pausas_stream = post(port, "/v1/tts/stream", &json!({"text": "[pause:1]"}));
-    assert_eq!(pausas_stream.status, 200);
+    let pause_stream = post(port, "/v1/tts/stream", &json!({"text": "[pause:1]"}));
+    assert_eq!(pause_stream.status, 200);
     assert!(
-        !pausas_stream.terminated,
+        !pause_stream.terminated,
         "el stream fallido no debe llevar terminador"
     );
     assert_json_error(
@@ -791,35 +791,35 @@ fn contract_with_model() {
     );
 
     // 10. Marcado: el PCM del stream es el del WAV sin sus 44 bytes de cabecera.
-    let marcado = json!({"text": "Uno. | [pause:0.3] Dos.", "seed": 4});
-    let stream_marcado = post(port, "/v1/tts/stream", &marcado);
-    assert!(stream_marcado.terminated);
-    let wav_marcado = post(port, "/v1/tts", &marcado);
-    assert_eq!(wav_marcado.status, 200);
-    assert_eq!(wav_marcado.header("content-type"), Some("audio/wav"));
-    let wav_parsed = parse_wav(&wav_marcado.body);
+    let markup = json!({"text": "Uno. | [pause:0.3] Dos.", "seed": 4});
+    let markup_stream = post(port, "/v1/tts/stream", &markup);
+    assert!(markup_stream.terminated);
+    let markup_wav = post(port, "/v1/tts", &markup);
+    assert_eq!(markup_wav.status, 200);
+    assert_eq!(markup_wav.header("content-type"), Some("audio/wav"));
+    let wav_parsed = parse_wav(&markup_wav.body);
     assert_eq!(
         (wav_parsed.channels, wav_parsed.rate, wav_parsed.bits),
         (1, 24000, 16)
     );
     assert_eq!(
-        wav_marcado.body.len(),
+        markup_wav.body.len(),
         44 + wav_parsed.pcm.len(),
         "cabecera WAV de 44 bytes"
     );
     assert_eq!(
-        stream_marcado.chunked_pcm(),
-        wav_marcado.body[44..],
+        markup_stream.chunked_pcm(),
+        markup_wav.body[44..],
         "el PCM del stream y el del WAV difieren"
     );
 
     // Voz e idioma sin distinguir mayúsculas.
-    let mayusculas = post(
+    let uppercase = post(
         port,
         "/v1/tts",
         &json!({"text": "Ok.", "voice": "DEFAULT", "language": "ENGLISH"}),
     );
-    assert_eq!(mayusculas.status, 200);
+    assert_eq!(uppercase.status, 200);
 
     // 11. Cancelación: el cliente cierra el socket a mitad del stream; el servidor sigue.
     {
@@ -851,33 +851,33 @@ fn contract_with_model() {
             "/v1/health tardó {:?} tras la desconexión",
             t.elapsed()
         );
-        let despues = post(port, "/v1/tts/stream", &json!({"text": "Hola.", "seed": 4}));
+        let after = post(port, "/v1/tts/stream", &json!({"text": "Hola.", "seed": 4}));
         assert!(
-            despues.terminated,
+            after.terminated,
             "la síntesis posterior no terminó con terminador"
         );
     }
 
     // 12. Determinismo: la misma semilla da los mismos bytes.
-    let pedido = json!({"text": "Hola mundo.", "seed": 7});
-    let a = post(port, "/v1/tts", &pedido);
-    let b = post(port, "/v1/tts", &pedido);
+    let request = json!({"text": "Hola mundo.", "seed": 7});
+    let a = post(port, "/v1/tts", &request);
+    let b = post(port, "/v1/tts", &request);
     assert_eq!(a.status, 200);
     assert_eq!(a.body, b.body, "misma semilla, audio distinto");
 
     // 13. Una conexión a la vez: con una síntesis en curso, otra conexión espera.
     {
-        let terminada = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&terminada);
-        let pedido = json!({"text": medium_text(), "seed": 4});
-        let primera = thread::spawn(move || {
-            let r = post(port, "/v1/tts", &pedido);
+        let finished = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&finished);
+        let request = json!({"text": medium_text(), "seed": 4});
+        let first = thread::spawn(move || {
+            let r = post(port, "/v1/tts", &request);
             flag.store(true, Ordering::SeqCst);
             r.status
         });
         thread::sleep(Duration::from_millis(700));
         assert!(
-            !terminada.load(Ordering::SeqCst),
+            !finished.load(Ordering::SeqCst),
             "la primera síntesis terminó antes de probar la espera"
         );
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -886,16 +886,16 @@ fn contract_with_model() {
         s.set_read_timeout(Some(Duration::from_millis(300)))
             .unwrap();
         let mut buf = [0u8; 1024];
-        let respuesta_inmediata = matches!(s.read(&mut buf), Ok(n) if n > 0);
+        let immediate_response = matches!(s.read(&mut buf), Ok(n) if n > 0);
         assert!(
-            !respuesta_inmediata,
+            !immediate_response,
             "la segunda conexión recibió respuesta mientras la primera seguía en curso"
         );
         s.set_read_timeout(Some(Duration::from_secs(180))).unwrap();
         let mut raw = Vec::new();
         let _ = s.read_to_end(&mut raw);
         assert_eq!(parse_response(&raw).status, 200);
-        assert_eq!(primera.join().unwrap(), 200);
+        assert_eq!(first.join().unwrap(), 200);
     }
 
     // 14. Cerrar la entrada estándar del servidor: sale con 0 en menos de 20 s.

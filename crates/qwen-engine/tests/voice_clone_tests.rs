@@ -151,8 +151,8 @@ fn test_voice_file_extension_and_version_errors() {
     fs::write(&other, bytes).unwrap();
     let err = Voice::load(&other, true).err().unwrap().to_string();
     assert!(
-        err.contains(&format!("version {unsupported_version}"))
-            && err.contains("version 7")
+        err.contains(&format!("versión {unsupported_version}"))
+            && err.contains("versión 7")
             && err.contains("other_version.qvoice"),
         "se obtuvo: {err}"
     );

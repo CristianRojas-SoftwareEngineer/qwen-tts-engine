@@ -721,6 +721,6 @@ mod tests {
             cp_predict(&runtime, &model, &mut scratch, &hidden, code0, &mut got);
             assert_eq!(got, expected, "par {pair}: códigos distintos");
         }
-        eprintln!("K1TEST aciertos posibles: {total_hits} de {total_guesses} adivinanzas");
+        eprintln!("Verificación especulativa, aciertos posibles: {total_hits} de {total_guesses} adivinanzas");
     }
 }

@@ -145,44 +145,48 @@ pub enum ParseOutcome {
 
 /// Imprime la ayuda de uso de `qwen_tts` por `stderr`.
 pub fn print_usage(prog: &str) {
-    eprintln!("Uso: {prog} -d <model_dir> -t <text> [opciones]");
+    eprintln!("Uso: {prog} -d <directorio> -t <texto> [opciones]");
     eprintln!("Opciones (Qwen3-TTS 0.6B):");
-    eprintln!("  -d, --model-dir <path>     Directorio del modelo (Qwen3-TTS 0.6B Base)");
-    eprintln!("  -t, --text <string>        Texto a sintetizar");
-    eprintln!("  -o, --output <path>        Archivo WAV de salida (por defecto: output.wav)");
-    eprintln!("  -l, --language <name>      Idioma (por defecto: el de la voz; si no, Spanish)");
+    eprintln!("  -d, --model-dir <ruta>        Directorio del modelo (Qwen3-TTS 0.6B Base)");
+    eprintln!("  -t, --text <texto>            Texto a sintetizar");
+    eprintln!("  -o, --output <ruta>           Archivo WAV de salida (por defecto: output.wav)");
+    eprintln!("  -l, --language <nombre>       Idioma (por defecto: el de la voz; si no, Spanish)");
     eprintln!(
-        "  -T, --temperature <float>  Temperatura de muestreo (por defecto: {DEFAULT_TEMPERATURE})"
+        "  -T, --temperature <decimal>   Temperatura de muestreo (por defecto: {DEFAULT_TEMPERATURE})"
     );
-    eprintln!("  -k, --top-k <int>          Candidatos más probables entre los que se muestrea (por defecto: 50)");
-    eprintln!("  -p, --top-p <float>        Probabilidad acumulada máxima de esos candidatos (por defecto: 1.0)");
-    eprintln!("  -r, --rep-penalty <float>  Penalización por repetición (por defecto: 1.05)");
-    eprintln!("  -j, --threads <int>        Número de hilos (0=automático)");
+    eprintln!("  -k, --top-k <entero>          Candidatos más probables entre los que se muestrea (por defecto: 50)");
+    eprintln!("  -p, --top-p <decimal>         Probabilidad acumulada máxima de esos candidatos (por defecto: 1.0)");
+    eprintln!("  -r, --rep-penalty <decimal>   Penalización por repetición (por defecto: 1.05)");
+    eprintln!("  -j, --threads <entero>        Número de hilos (0=automático)");
     eprintln!(
-        "  --stdout                   Escribe PCM s16le sin cabecera por stdout (implica --silent)"
+        "  --stdout                      Escribe PCM s16le sin cabecera por stdout (implica --silent)"
     );
-    eprintln!("  --stream-chunk <n>         Máximo de frames por chunk del decodificador ({MIN_CHUNK_FRAMES}..{MAX_CHUNK_FRAMES}, por defecto: {DEFAULT_CHUNK_FRAMES})");
-    eprintln!("  --volume <f>               Ganancia de salida (por defecto: 1.0)");
+    eprintln!("  --stream-chunk <n>            Máximo de frames por chunk del decodificador ({MIN_CHUNK_FRAMES}..{MAX_CHUNK_FRAMES}, por defecto: {DEFAULT_CHUNK_FRAMES})");
+    eprintln!("  --volume <f>                  Ganancia de salida (por defecto: 1.0)");
     eprintln!(
-        "  --rate <f>                 Velocidad del habla, conservando el tono (por defecto: 1.0)"
+        "  --rate <f>                    Velocidad del habla, conservando el tono (por defecto: 1.0)"
     );
-    eprintln!("  --seed <n>                 Semilla aleatoria (por defecto: 4; < 0 para semilla temporal)");
-    eprintln!("  --max-duration <secs>      Duración máxima del audio en segundos");
-    eprintln!("  --ref-audio <path>         WAV PCM mono de 16 bits a 24 kHz para clonar la voz");
-    eprintln!("  --save-voice <path>        Guarda la voz (.qvoice)");
-    eprintln!("  --load-voice <path>        Carga una voz (.qvoice; por defecto: la voz default integrada)");
-    eprintln!("  --list-voices <dir>        Lista las voces .qvoice de un directorio (o la de un archivo .qvoice)");
-    eprintln!("  --compose-pause <s>        Pausa por defecto entre tramos hablados (por defecto: {DEFAULT_COMPOSE_PAUSE_S})");
-    eprintln!("  --no-compose               Pasa el texto tal cual: los [tags] se leen como texto");
-    eprintln!("  --serve <port>             Inicia el servidor HTTP en el puerto indicado");
-    eprintln!("  --host <ipv4>              Dirección IPv4 de enlace (por defecto: 127.0.0.1)");
-    eprintln!("  --watch-stdin              Termina de inmediato cuando stdin llega a EOF");
-    eprintln!("  -S, --silent               Suprime los logs de stderr");
-    eprintln!("  --caps                     Imprime las capacidades de CPU/SIMD/BLAS y termina");
+    eprintln!("  --seed <n>                    Semilla aleatoria (por defecto: 4; < 0 para semilla temporal)");
+    eprintln!("  --max-duration <segundos>     Duración máxima del audio en segundos");
     eprintln!(
-        "  --self-test                Ejecuta la autoprueba numérica de los kernels y termina"
+        "  --ref-audio <ruta>            WAV PCM mono de 16 bits a 24 kHz para clonar la voz"
     );
-    eprintln!("  -h, --help                 Muestra esta ayuda y termina");
+    eprintln!("  --save-voice <ruta>           Guarda la voz (.qvoice)");
+    eprintln!("  --load-voice <ruta>           Carga una voz (.qvoice; por defecto: la voz default integrada)");
+    eprintln!("  --list-voices <directorio>    Lista las voces .qvoice de un directorio (o la de un archivo .qvoice)");
+    eprintln!("  --compose-pause <s>           Pausa por defecto entre tramos hablados (por defecto: {DEFAULT_COMPOSE_PAUSE_S})");
+    eprintln!(
+        "  --no-compose                  Pasa el texto tal cual: los [tags] se leen como texto"
+    );
+    eprintln!("  --serve <puerto>              Inicia el servidor HTTP en el puerto indicado");
+    eprintln!("  --host <ipv4>                 Dirección IPv4 de enlace (por defecto: 127.0.0.1)");
+    eprintln!("  --watch-stdin                 Termina de inmediato cuando stdin llega a EOF");
+    eprintln!("  -S, --silent                  Suprime los logs de stderr");
+    eprintln!("  --caps                        Imprime las capacidades de CPU/SIMD/BLAS y termina");
+    eprintln!(
+        "  --self-test                   Ejecuta la autoprueba numérica de los kernels y termina"
+    );
+    eprintln!("  -h, --help                    Muestra esta ayuda y termina");
 }
 
 fn take_val(

@@ -1,9 +1,9 @@
 # AGENTS GUIDELINES
 
-## Tabla de contenidos
+## Table of contents
 
 - [AGENTS GUIDELINES](#agents-guidelines)
-  - [Tabla de contenidos](#tabla-de-contenidos)
+  - [Table of contents](#table-of-contents)
   - [0. Language \& Token Efficiency](#0-language--token-efficiency)
   - [1. Think Before Coding](#1-think-before-coding)
   - [2. Goal-Driven Execution](#2-goal-driven-execution)

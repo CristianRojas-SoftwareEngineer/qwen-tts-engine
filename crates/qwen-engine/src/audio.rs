@@ -220,7 +220,7 @@ pub struct StretchStage {
     sm_acc_base: usize,
     sm_emitted: usize,
     emit_tail: Vec<f32>,
-    // Warp de pausas: solo la primera pasada de StretchSink lo activa (ver allí).
+    // Warp de pausas: solo lo activa la primera pasada de StretchSink, la que estira siempre a 0,75.
     pause_warp: bool,
 }
 
@@ -1648,10 +1648,10 @@ mod tests {
         let input: Vec<f32> = (0..48_000)
             .map(|i| {
                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let ruido = (seed >> 8) as f32 / 16_777_216.0 - 0.5;
+                let noise = (seed >> 8) as f32 / 16_777_216.0 - 0.5;
                 let t = i as f32 / SAMPLE_RATE as f32;
                 let envolvente = 0.4 + 0.3 * (2.0 * std::f32::consts::PI * 0.7 * t).sin();
-                envolvente * (0.4 * (2.0 * std::f32::consts::PI * 330.0 * t).sin() + 0.3 * ruido)
+                envolvente * (0.4 * (2.0 * std::f32::consts::PI * 330.0 * t).sin() + 0.3 * noise)
             })
             .collect();
         for rate in [1.0f32, 0.0, f32::NAN] {

@@ -79,7 +79,7 @@ impl QVoiceFile {
         let version = r.u32().ok_or_else(trunc)?;
         if version != QVOICE_VERSION {
             return Err(CoreError::QVoice(format!(
-                "{p}: .qvoice no soportado (version {version}; se requiere version {QVOICE_VERSION}): clona la voz de nuevo"
+                "{p}: .qvoice no soportado (versión {version}; se requiere versión {QVOICE_VERSION}): clona la voz de nuevo"
             )));
         }
         let enc_dim = r.u32().ok_or_else(trunc)? as usize;

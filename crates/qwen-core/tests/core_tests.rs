@@ -137,7 +137,7 @@ fn test_language_lookup_without_dialects() {
         "Italian",
         "Portuguese",
     ] {
-        let id = lookup_language(name).expect(name);
+        let id = lookup_language(name).unwrap_or_else(|| panic!("idioma {name} sin id"));
         assert_eq!(language_name(id), Some(name));
     }
     assert_eq!(language_name(2062), None);
@@ -305,7 +305,7 @@ fn test_qvoice_rejects_invalid_files() {
         .unwrap_err()
         .to_string();
     assert!(
-        err.contains(&format!("version {old_version}")) && err.contains("version 7"),
+        err.contains(&format!("versión {old_version}")) && err.contains("versión 7"),
         "se obtuvo: {err}"
     );
     assert!(

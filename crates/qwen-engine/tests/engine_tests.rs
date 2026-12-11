@@ -356,8 +356,8 @@ fn test_leading_silence_discard() {
 /// Audio de referencia de x86-64: con la ruta de kernels `avx2`, `-j 4`, la semilla y la
 /// temperatura por defecto y la voz `default`, cada frase tiene que dar exactamente este PCM.
 /// El hash son los 16 primeros dígitos hexadecimales del SHA-256 del PCM s16le del WAV, sin su
-/// cabecera de 44 bytes. Si el audio cambia a propósito, la tabla de `NUMERIC_CONTRACT.md` y esta
-/// lista se regeneran juntas; si cambia sin querer, la prueba falla.
+/// cabecera de 44 bytes. Si el audio cambia a propósito, esta lista y la tabla de audio de referencia
+/// del contrato numérico se regeneran juntas; si cambia sin querer, la prueba falla.
 ///
 /// Los hashes son los del equipo de referencia: otra CPU x86-64 da otros, porque OpenBLAS elige
 /// su kernel según la CPU y el redondeo del prefill cambia el audio (las máquinas Windows y Linux
