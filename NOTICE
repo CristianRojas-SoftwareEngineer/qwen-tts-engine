@@ -3,8 +3,16 @@ qwen-tts-engine — Copyright (c) 2026 Cristián Rojas Arredondo y colaboradores
 Licencia
 --------
 El proyecto se distribuye bajo la Mozilla Public License, v. 2.0 (ver
-LICENSE). Cada archivo fuente lleva la cabecera del Exhibit A de la MPL-2.0;
-no elimines ni alteres esos avisos (MPL-2.0 §3.4).
+LICENSE). Cada archivo fuente lleva la cabecera del Exhibit A de la MPL-2.0,
+precedida de la línea `SPDX-License-Identifier: MPL-2.0`, con la sintaxis de
+comentario de su lenguaje y al principio del archivo (tras el shebang o la
+declaración XML, si los hay). Son archivos fuente el código Rust (incluidos los
+`build.rs`), los scripts de shell y PowerShell, los `Cargo.toml` y demás
+configuración TOML, la configuración de la CI y los recursos de Windows
+(`.rc` y `.manifest`). No la llevan la documentación (`.md`), los textos de
+licencia y avisos, `Cargo.lock`, los archivos de configuración de git y del
+editor, ni los recursos binarios, cuya licencia se declara aquí. No elimines ni
+alteres esos avisos (MPL-2.0 §3.4).
 
 Código fuente
 -------------
