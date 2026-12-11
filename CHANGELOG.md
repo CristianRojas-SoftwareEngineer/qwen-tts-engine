@@ -4,6 +4,12 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+## [2.1.1] — 2026-12-11
+
+### Cambiado
+
+- **Pipelines de CI armonizados:** caché del modelo y de Rust por sistema y arquitectura (Rust v2 con el toolchain completo), MSYS2 cacheado, ejecutores con imagen fijada por digest, jobs por arquitectura (linux-x64, linux-arm64, macos-arm64, windows-x64) bajo el workflow ejecutar-tests y shell de Windows/comunes en scripts/. Sin cambio de audio, de formato .qvoice ni de contrato de uso: los seis hashes de referencia son los de la 2.1.0.
+
 ## [2.1.0] — 2026-12-11
 
 ### Añadido
@@ -149,7 +155,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.0...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...v1.6.0

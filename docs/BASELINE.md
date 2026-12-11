@@ -23,7 +23,7 @@ El baseline de una release puede medirse sobre su **commit candidato**, el que y
 
 | Campo | Valor |
 |---|---|
-| Versión | `2.1.0` (tag `v2.1.0`), medida sobre su commit candidato (ver el manifiesto en git) |
+| Versión | `2.1.1` (tag `v2.1.1`), medida sobre su commit candidato (ver el manifiesto en git); mismo PCM que la 2.1.0 (identidad de PCM, §9) |
 | Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el commit candidato en un worktree limpio; el construido desde ese commit (identifica el build que produjo la foto; reconstruir el mismo commit puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `14015110…933b3c`, norma 10,9431), clonado por el motor desde `assets/Speech Sampler.wav`, compensación 0,75, idioma español por defecto |
@@ -151,7 +151,7 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
 9. Reportar con la plantilla del §8, declarando la atribución a nivel de producto completo (comparar baselines publicados no es una ablación por piezas) y cualquier regresión consistente, aunque sea pequeña.
 
-## 8. Foto del baseline vigente (v2.1.0)
+## 8. Foto del baseline vigente (v2.1.1)
 
 Medición: la de la foto v2.0.0 de velocidad (§8.1 y §10) se hereda por la regla de §9 (el código de síntesis es idéntico y los fotogramas por segundo de audio medios de los seis textos con las semillas 4 y 7 —10,42 frente a 10,39— coinciden dentro del suelo de ruido entre semillas del saliente, 10,40 frente a 10,38); la calidad, la identidad y el ASR de §8.2 se midieron de nuevo sobre la voz regenerada, con la evaluación de la conversión de la referencia que motivó el cambio (véanse la justificación de la voz en el [ADR-008](adr/008-synthesis-tempo.md) y la del lector en el [ADR-009](adr/009-reference-audio-input.md)). La calidad se midió con el corpus de §4, semillas 4 y 7, temperatura 0,45, voz incorporada y sin limpieza previa; la identidad de la voz se midió con ECAPA de SpeechBrain con el modelo speechbrain/spkrec-ecapa-voxceleb contra la grabación de referencia.
 
