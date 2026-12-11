@@ -202,7 +202,7 @@ Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,068 y
 
 ## 9. Cómo relevar el baseline
 
-Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación con una segunda semilla y confirmación por escucha de la candidata.
+Cuando una versión publicada suceda a este baseline: se reemplazan el manifiesto de §2, la foto de §8 y los resultados de §10.2 y §11.1 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación con una segunda semilla y confirmación por escucha de la candidata.
 
 **Identidad de PCM.** Si la candidata da exactamente los mismos hashes de PCM que el baseline saliente en los seis textos con las semillas 4 y 7, su audio es idéntico bit a bit: las métricas de calidad de §5.2–§5.6, el ASR y la escucha dan por construcción el mismo resultado, así que se heredan del saliente sin repetirse y la foto lo declara. La velocidad (§5.1) sí se repite con §7, porque depende del binario y no del audio.
 

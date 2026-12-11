@@ -4,7 +4,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
-## [2.0.0]
+## [2.0.0] — 2026-12-11
 
 ### Cambios incompatibles
 
@@ -126,7 +126,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.3.0...v1.4.0
