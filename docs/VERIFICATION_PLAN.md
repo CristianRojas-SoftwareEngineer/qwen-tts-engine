@@ -68,7 +68,7 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
 | Windows x86_64 | Windows Server 2022 (orb `circleci/windows`), `large` (4 núcleos físicos) | `x86_64-pc-windows-gnu` | OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`, en caché) |
 
 **Workflows**:
-- **`test`**: en cada push, en los cuatro sistemas (Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64).
+- **`probar`**: en cada push, en los cuatro sistemas (Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64).
   - solo en Linux x86_64, antes de las pruebas, `scripts/ci-check-licenses.sh`: compara los crates y versiones que entran en el binario de los cuatro targets (`cargo metadata` recorrido desde `qwen-app`, sin dependencias de compilación ni macros procedurales) con la tabla «Crates que entran en el binario» de `THIRD-PARTY-LICENSES.md`, y falla si falta o sobra alguno;
   - `clippy --workspace --all-targets -- -D warnings`;
   - `cargo test --workspace --release`, con el modelo Base restaurado de la caché, así que las pruebas que lo necesitan se ejecutan;
@@ -80,14 +80,14 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
   - un resumen con la mediana de RTF por texto y condición y el veredicto de tiempo real de la máquina. Qué miden esas cifras y cómo se interpretan está en [`BASELINE.md`](BASELINE.md) §11.
 - **`kernels`**: a mano, con `kernels = true`, en Linux ARM64, macOS ARM64 y Windows x86_64. Compara `QWEN_KERNELS=auto` con `QWEN_KERNELS=scalar`, intercalados por corrida en la frase corta y la larga en inglés del corpus (`scripts/ci-compare-kernels.sh`): tiempos, RTF y hash del PCM de cada ruta, y el número de rutas SIMD que pasan el `--self-test`.
 
-- **`release-dry-run`**: a mano, con `release_dry_run = true` (la API v2 con `{"branch": "main", "parameters": {"release_dry_run": true}}`, o «Trigger Pipeline»); con ese parámetro el workflow `test` no corre. Es la release completa salvo la publicación:
+- **`release-simulado`**: a mano, con `release_dry_run = true` (la API v2 con `{"branch": "main", "parameters": {"release_dry_run": true}}`, o «Trigger Pipeline»); con ese parámetro el workflow `probar` no corre. Es la release completa salvo la publicación:
   - `release-linux-x64` y `release-linux-arm64`: compilan en la imagen `manylinux_2_28` (glibc 2.28) con el OpenBLAS propio, reenlazan `qwen-app` con `-Wl,-Map` para obtener el mapa del enlace y auditan el binario con `scripts/ci-audit-binary.sh` (solo bibliotecas del sistema, símbolos `GLIBC_*` ≤ 2.28 y sin `GLIBCXX_*`); después ejecutan `--caps` y `--self-test` y generan el `tar.gz`;
   - `release-macos-arm64`: compila con `MACOSX_DEPLOYMENT_TARGET=26.0`, audita que `minos` sea ≤ 26.0 y que solo enlace bibliotecas de `/usr/lib/` y `/System/Library/`, ejecuta `--self-test` y genera el `tar.gz`;
   - `release-windows-x64`: compila como el workflow `test`, genera el mapa del enlace, audita las DLL importadas (solo `KERNEL32`, `ntdll`, `WS2_32`, `bcryptprimitives` y `api-ms-win-*`), ejecuta `--self-test` y genera el `zip`;
   - `sala-limpia-almalinux8-*` y `sala-limpia-debian-*` (`almalinux:8` y `debian:stable-slim`, x86_64 y ARM64): ejecutan `--caps` y `--self-test` con el binario Linux ya compilado, sin compilar nada;
   - `ensamblar-release`: genera las fuentes (`git archive`) y `SHA256SUMS` de los cuatro paquetes y las fuentes, y los guarda como artefactos junto con los mapas del enlace (`link-map-*.txt`).
   - Cada paquete contiene `qwen_tts[.exe]`, `LICENSE`, `NOTICE` y `THIRD-PARTY-LICENSES.md` bajo la carpeta `qwen-tts-engine-v<versión>-<triple>/`. Si el pipeline viene de un tag, cada job falla si el tag no coincide con la versión de `Cargo.toml`.
-- **`release`**: solo con un tag `v*` (lo crea el usuario; ningún otro workflow corre en tags). Ejecuta los mismos jobs que `release-dry-run`, todos con el filtro de tags, y añade `publicar-release` (contexto `github-release`, variable `GH_TOKEN`), que con `scripts/ci-publish-release.sh` falla si ya existe una release con ese tag (publicada o en borrador), la crea como borrador, sube los seis archivos (cuatro paquetes, las fuentes y `SHA256SUMS`), comprueba que los lista y solo entonces la publica. Una release publicada no cambia: una corrección es otra versión.
+- **`release`**: solo con un tag `v*` (lo crea el usuario; ningún otro workflow corre en tags). Ejecuta los mismos jobs que `release-simulado`, todos con el filtro de tags, y añade `publicar-release` (contexto `github-release`, variable `GH_TOKEN`), que con `scripts/ci-publish-release.sh` falla si ya existe una release con ese tag (publicada o en borrador), la crea como borrador, sube los seis archivos (cuatro paquetes, las fuentes y `SHA256SUMS`), comprueba que los lista y solo entonces la publica. Una release publicada no cambia: una corrección es otra versión.
 
 Las pruebas que necesitan pesos reales se omiten (con un aviso en la salida) cuando el modelo no está en `models/`.
 

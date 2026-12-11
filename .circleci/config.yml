@@ -21,7 +21,7 @@
 # (o, en la web de CircleCI, «Trigger Pipeline» con el parámetro correspondiente = true).
 #
 # Release en modo prueba (solo a mano): con el parámetro release_dry_run = true corre el workflow
-# release-dry-run: compila los cuatro binarios portables (manylinux_2_28 en Linux), los audita
+# release-simulado: compila los cuatro binarios portables (manylinux_2_28 en Linux), los audita
 # (scripts/ci-audit-binary.sh), los prueba en imágenes limpias, los empaqueta y genera las fuentes
 # y SHA256SUMS, sin publicar nada.
 #
@@ -131,6 +131,13 @@ commands:
           paths:
             - ~/.cargo
 
+  comprobar_avisos_licencias:
+    description: Comprueba que THIRD-PARTY-LICENSES.md coincide con los crates del binario (scripts/ci-check-licenses.sh)
+    steps:
+      - run:
+          name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
+          command: bash scripts/ci-check-licenses.sh
+
   probar_unix:
     steps:
       - run:
@@ -226,14 +233,14 @@ commands:
   preparar_windows:
     description: MSYS2 UCRT64 (gcc, make, binutils), OpenBLAS propio en caché, Rust para x86_64-pc-windows-gnu, modelo y compilación
     parameters:
-      comprobar_etiqueta_version:
+      verificar_version:
         type: boolean
         default: false
         description: Comprueba, justo tras el checkout, que la etiqueta coincide con la versión (jobs de release).
     steps:
       - checkout
       - when:
-          condition: << parameters.comprobar_etiqueta_version >>
+          condition: << parameters.verificar_version >>
           steps:
             - comprobar_etiqueta_version:
                 shell: bash.exe
@@ -393,9 +400,7 @@ jobs:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
-      - run:
-          name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
-          command: bash scripts/ci-check-licenses.sh
+      - comprobar_avisos_licencias
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - probar_unix
@@ -473,6 +478,7 @@ jobs:
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
+    # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
       - instalar_rust_unix:
@@ -517,6 +523,7 @@ jobs:
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
+    # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
       - instalar_rust_unix:
@@ -588,6 +595,7 @@ jobs:
     resource_class: m4pro.medium
     environment:
       MACOSX_DEPLOYMENT_TARGET: "26.0"
+    # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
       - comprobar_etiqueta_version
@@ -600,8 +608,10 @@ jobs:
           name: Auditar el binario (minos y bibliotecas)
           command: bash scripts/ci-audit-binary.sh target/release/qwen_tts aarch64-apple-darwin
       - run:
-          name: --self-test
-          command: target/release/qwen_tts --self-test
+          name: --caps y --self-test
+          command: |
+            target/release/qwen_tts --caps
+            target/release/qwen_tts --self-test
       - run:
           name: Empaquetar (tar.gz)
           command: |
@@ -624,7 +634,7 @@ jobs:
       size: large
     steps:
       - preparar_windows:
-          comprobar_etiqueta_version: true
+          verificar_version: true
       - run:
           name: Mapa del enlace (reenlaza solo qwen-app)
           shell: bash.exe
@@ -741,7 +751,7 @@ jobs:
           command: bash scripts/ci-publish-release.sh dist/release
 
 workflows:
-  test:
+  probar:
     when:
       and:
         - not: << pipeline.parameters.measure >>
@@ -765,7 +775,7 @@ workflows:
       - kernels-linux-arm64
       - kernels-macos-arm64
       - kernels-windows-x64
-  release-dry-run:
+  release-simulado:
     when: << pipeline.parameters.release_dry_run >>
     jobs:
       - release-linux-x64
