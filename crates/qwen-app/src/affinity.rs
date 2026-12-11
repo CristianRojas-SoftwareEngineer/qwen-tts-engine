@@ -84,8 +84,7 @@ mod win32 {
                     .unwrap_or(1);
             }
 
-            let mut mask: usize = 0;
-            let mut cores: usize = 0;
+            let mut core_masks: Vec<usize> = Vec::new();
             let mut off: usize = 0;
             while off + std::mem::size_of::<SystemLogicalProcessorInformationEx>() <= len as usize {
                 let info = std::ptr::read_unaligned(
@@ -99,8 +98,7 @@ mod win32 {
                 if info.relationship == RELATION_PROCESSOR_CORE && info.processor.group_count > 0 {
                     let ga = info.processor.group_mask[0];
                     if ga.group == 0 && ga.mask != 0 {
-                        mask |= ga.mask & ga.mask.wrapping_neg();
-                        cores += 1;
+                        core_masks.push(ga.mask);
                     }
                 }
                 off += info.size as usize;
@@ -110,9 +108,9 @@ mod win32 {
             let mut proc_mask: usize = 0;
             let mut sys_mask: usize = 0;
             if GetProcessAffinityMask(proc_handle, &mut proc_mask, &mut sys_mask) == 0 {
-                return cores.max(1);
+                return core_masks.len().max(1);
             }
-            mask &= proc_mask;
+            let (mask, cores) = super::one_thread_per_core(&core_masks, proc_mask);
             // La afinidad se fija siempre; `silent` solo calla el mensaje.
             let pinned =
                 mask != 0 && mask != proc_mask && SetProcessAffinityMask(proc_handle, mask) != 0;
@@ -126,8 +124,27 @@ mod win32 {
     }
 }
 
-/// Fija la afinidad (solo en Windows) y devuelve los núcleos físicos. Con `silent` no imprime
-/// el mensaje de afinidad.
+/// Elige un hilo lógico por núcleo físico dentro de la afinidad del proceso. `core_masks` son
+/// las máscaras de hilos lógicos de cada núcleo y `proc_mask` la afinidad heredada. Devuelve la
+/// máscara con el hilo más bajo permitido de cada núcleo y cuántos núcleos tienen alguno: un
+/// núcleo cuenta aunque solo su segundo hilo esté permitido, y uno sin hilos permitidos no
+/// cuenta, porque el proceso no puede usarlo.
+#[cfg(any(target_os = "windows", test))]
+fn one_thread_per_core(core_masks: &[usize], proc_mask: usize) -> (usize, usize) {
+    let mut mask = 0usize;
+    let mut cores = 0usize;
+    for &core in core_masks {
+        let allowed = core & proc_mask;
+        if allowed != 0 {
+            mask |= allowed & allowed.wrapping_neg();
+            cores += 1;
+        }
+    }
+    (mask, cores)
+}
+
+/// Fija la afinidad (solo en Windows) y devuelve los núcleos físicos que la afinidad del
+/// proceso permite usar. Con `silent` no imprime el mensaje de afinidad.
 #[cfg(target_os = "windows")]
 pub fn pin_one_thread_per_core(silent: bool) -> usize {
     win32::pin_one_thread_per_core(silent)
@@ -139,4 +156,30 @@ pub fn pin_one_thread_per_core(_silent: bool) -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one_thread_per_core;
+
+    /// Ocho núcleos con SMT: el núcleo `i` tiene los hilos lógicos `2i` y `2i + 1`.
+    fn smt8() -> Vec<usize> {
+        (0..8).map(|i| 0b11usize << (2 * i)).collect()
+    }
+
+    #[test]
+    fn one_thread_per_core_counts_only_cores_inside_the_affinity() {
+        // Sin restricción: los ocho núcleos, con su primer hilo.
+        assert_eq!(one_thread_per_core(&smt8(), 0xFFFF), (0x5555, 8));
+        // Afinidad de 6 núcleos (hilos 0–11) y de 4 núcleos (hilos 0–7).
+        assert_eq!(one_thread_per_core(&smt8(), 0x0FFF), (0x0555, 6));
+        assert_eq!(one_thread_per_core(&smt8(), 0x00FF), (0x0055, 4));
+        // Solo los segundos hilos permitidos: cada núcleo cuenta con el hilo que puede usar.
+        assert_eq!(one_thread_per_core(&smt8(), 0xAAAA), (0xAAAA, 8));
+        // Un núcleo sin hilos permitidos no cuenta.
+        assert_eq!(one_thread_per_core(&smt8(), 0x0003), (0x0001, 1));
+        // Sin SMT, cada núcleo tiene un único hilo.
+        let plain: Vec<usize> = (0..4).map(|i| 1usize << i).collect();
+        assert_eq!(one_thread_per_core(&plain, 0b0110), (0b0110, 2));
+    }
 }
