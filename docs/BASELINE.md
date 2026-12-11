@@ -21,8 +21,8 @@ Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** 
 
 | Campo | Valor |
 |---|---|
-| Versión | `1.6.0` (tag `v1.6.0`) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido en un worktree limpio desde el commit `3f939a3`, cuyo código coincide con el del tag salvo en el número de versión (entre ambos solo cambian comentarios, documentación y versión); SHA-256 `8c3949d275c687e1…ec7d4a` (identifica el build que produjo la foto; reconstruir el mismo código puede dar otro SHA-256 de ejecutable con el mismo PCM) |
+| Versión | `1.6.0` (tag `v1.6.0`, commit `2e58b5d`) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el tag en un worktree limpio; SHA-256 `d9ba62acc876340b…` (identifica el build que produjo la foto; reconstruir el mismo tag puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
 | Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
@@ -151,28 +151,35 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 
 ## 8. Foto del baseline vigente (v1.6.0)
 
-Medición: comparación con el protocolo de §7 contra la v1.5.0, con los binarios de ambos brazos construidos en worktrees limpios (la v1.5.0 desde su tag) y la puerta de determinismo superada en los seis textos con los hashes de cada versión. En el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, diez bloques de servidor persistente en orden ABBA (cinco por brazo, con un calentamiento descartado por bloque), una corrida por texto y modo en cada bloque alternando el orden Buffer/Stream, y pared, TTFA, inicio sin cortes y huecos medidos en el cliente. Las tablas siguientes son las medianas de la 1.6.0; los datos crudos por repetición no forman parte del árbol canónico. La justificación de la voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
+Medición: comparación con el protocolo de §7 contra la v1.5.0, con los binarios de ambas versiones construidos desde sus tags en worktrees limpios y la puerta de determinismo superada en los seis textos con los hashes publicados de cada versión. En el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, diez bloques de servidor persistente en orden ABBA (cinco por versión, con un calentamiento descartado por bloque), una corrida por texto y modo en cada bloque alternando el orden Buffer/Stream, y pared, TTFA, inicio sin cortes y huecos medidos en el cliente. Las tablas siguientes son las medianas de la 1.6.0; los datos crudos por repetición no forman parte del árbol canónico. La justificación de la voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
 
-Frente a la v1.5.0 (Δ pareados por texto, §6), la 1.6.0 adelanta el inicio sin cortes en los seis textos, de 94 a 196 ms (mediana −170 ms), y el TTFA en cinco de seis. La pared no cambia de forma consistente en streaming (tres de seis a favor) y en Buffer baja en cinco de seis, con una mediana de −0,03 s. El hueco máximo entre chunks sube en los seis textos en esta medición, de 3 a 57 ms (mediana +8 ms): por §6 es una **regresión consistente** y se declara. Su causa está verificada en `en-corta` (+57 ms): ahí el hueco máximo es el que sigue al primer envío, que sale antes y con poco audio, y sin contar ese primer hueco no cambia. En los demás textos el hueco máximo cae en mitad de la síntesis, en la misma posición en ambas versiones, y una segunda tanda ABBA de solo streaming (cuatro corridas por brazo) da diferencias de signo variable (de −12 a +64 ms), así que esa parte no se atribuye a la 1.6.0. Hubo un stall en 30 corridas (`en-corta`): un hueco que siguió a un envío de menos de 114 ms de audio. Ninguno de los dos afecta a quien empieza a reproducir en el inicio sin cortes, porque desde ese instante el audio nunca se agota. En calidad, con las semillas 4 y 7 no hay mejora ni regresión consistente que se repita con ambas: con la semilla 7, HNR, jitter local y shimmer empeoran en cuatro de seis textos por magnitudes mínimas (medianas −0,005 dB, +0,002 y +0,008 puntos), y con la semilla 4 no ocurre. Cola, pico y RMS no cambian. En ASR, la semilla 4 da la misma transcripción en ambos brazos y la semilla 7 da un error menos en la 1.6.0.
+Frente a la v1.5.0 (Δ pareados por texto, §6):
+
+- **Inicio sin cortes:** la 1.6.0 lo adelanta en los seis textos, de 94 a 218 ms (mediana −165 ms).
+- **TTFA:** lo adelanta de 184 a 252 ms en cuatro textos; en `es-intermedia` y `es-larga` queda igual (+1 ms): allí la v1.5.0 ya enviaba algo en ese instante, pero tan poco que su inicio sin cortes llegaba unos 145 ms después, y la 1.6.0 envía en el mismo instante audio suficiente para empezar.
+- **Pared y RTF:** baja en Buffer en cinco de seis textos (mediana −0,015 s, ≈ −0,3 %) y en streaming en cuatro de seis (mediana −0,006 s). Es una mejora consistente por §6, de magnitud marginal.
+- **Huecos y stalls:** el hueco máximo entre chunks no cambia de forma consistente (tres textos a favor y tres en contra). Solo `en-corta` lo sube, 56 ms, porque el hueco máximo es el que sigue al primer envío, que sale antes y con poco audio. En los demás textos el hueco máximo cae en mitad de la síntesis, en la misma posición en ambas versiones, y su diferencia cambia de signo entre tandas. Ningún stall en 30 corridas de cada versión.
+- **Calidad:** con las semillas 4 y 7 no hay mejora ni regresión que se repita con ambas, así que no se declara ninguna (§6). Con la semilla 4 el jitter local y el rap mejoran en cuatro y cinco textos (medianas −0,001 y −0,002 puntos), y con la semilla 7 HNR, jitter local y shimmer empeoran en cuatro textos (medianas −0,005 dB, +0,002 y +0,008 puntos). El fry no cambia de forma consistente: con la semilla 7 sube en `en-corta` (0,0 → 1,6 %, decil máximo 16,7 %) y baja en `en-intermedia` (2,3 → 1,7 %); con la semilla 4 baja en `es-larga` (0,2 → 0,0 %). Cola, intensidad, pico, RMS y duración no cambian; ningún WAV recorta.
+- **ASR:** con la semilla 4, la misma transcripción en ambas versiones; con la semilla 7, un faltante y un sobrante menos en la 1.6.0.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
 | Texto | Modo | Pared (s) | Duración (s) | Frames generados | RTF | TTFA (ms) | Inicio sin cortes (ms) |
 |---|---|---|---|---|---|---|---|
-| `en-corta` | Buffer | 1,82 | 3,14 | 32 | 0,581 | — | — |
-| `en-corta` | Stream | 1,83 | 3,14 | 32 | 0,584 | 331 | 519 |
-| `en-intermedia` | Buffer | 4,35 | 8,19 | 85 | 0,531 | — | — |
-| `en-intermedia` | Stream | 4,38 | 8,19 | 85 | 0,535 | 760 | 764 |
-| `en-larga` | Buffer | 6,43 | 12,42 | 127 | 0,518 | — | — |
-| `en-larga` | Stream | 6,34 | 12,42 | 127 | 0,511 | 782 | 782 |
-| `es-corta` | Buffer | 2,00 | 3,18 | 36 | 0,628 | — | — |
-| `es-corta` | Stream | 2,02 | 3,18 | 36 | 0,635 | 776 | 776 |
-| `es-intermedia` | Buffer | 4,34 | 8,23 | 85 | 0,527 | — | — |
-| `es-intermedia` | Stream | 4,31 | 8,23 | 85 | 0,524 | 773 | 773 |
-| `es-larga` | Buffer | 7,08 | 14,55 | 145 | 0,487 | — | — |
-| `es-larga` | Stream | 7,08 | 14,55 | 145 | 0,486 | 773 | 773 |
+| `en-corta` | Buffer | 1,83 | 3,14 | 32 | 0,584 | — | — |
+| `en-corta` | Stream | 1,85 | 3,14 | 32 | 0,590 | 333 | 512 |
+| `en-intermedia` | Buffer | 4,37 | 8,19 | 85 | 0,533 | — | — |
+| `en-intermedia` | Stream | 4,37 | 8,19 | 85 | 0,534 | 764 | 764 |
+| `en-larga` | Buffer | 6,29 | 12,42 | 127 | 0,507 | — | — |
+| `en-larga` | Stream | 6,30 | 12,42 | 127 | 0,507 | 761 | 761 |
+| `es-corta` | Buffer | 1,97 | 3,18 | 36 | 0,621 | — | — |
+| `es-corta` | Stream | 1,98 | 3,18 | 36 | 0,622 | 758 | 758 |
+| `es-intermedia` | Buffer | 4,31 | 8,23 | 85 | 0,524 | — | — |
+| `es-intermedia` | Stream | 4,35 | 8,23 | 85 | 0,528 | 772 | 772 |
+| `es-larga` | Buffer | 7,08 | 14,55 | 145 | 0,486 | — | — |
+| `es-larga` | Stream | 7,08 | 14,55 | 145 | 0,487 | 777 | 777 |
 
-Stalls en streaming: uno en 30 corridas (`en-corta`). Huecos máximos entre chunks entre 204 y 438 ms según texto (medianas). Los frames generados son únicos por síntesis (la generación es idéntica en ambos modos) y se contaron sobre el mismo binario con los hashes de PCM verificados.
+Stalls en streaming: ninguno en 30 corridas. Huecos máximos entre chunks entre 199 y 421 ms según texto (medianas). Los frames generados son únicos por síntesis (la generación es idéntica en ambos modos) y se contaron sobre el mismo binario con los hashes de PCM verificados.
 
 ### 8.2 Calidad de la voz actual (por texto)
 

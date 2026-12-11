@@ -6,6 +6,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ### Corregido
 
+- **Foto del baseline 1.6.0:** [`docs/BASELINE.md`](docs/BASELINE.md) publica la comparación medida con los binarios de ambos tags: el inicio sin cortes baja de 94 a 218 ms en los seis textos y el hueco máximo entre chunks no cambia de forma consistente (solo sube en la frase corta en inglés), en vez de la regresión del hueco que daba una tanda anterior. ADR-008 y la entrada de la 1.6.0 recogen las mismas cifras.
 - **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto de la 1.6.0 publica sus valores con esa definición.
 
 ## [1.6.0] — 2026-12-10
@@ -17,7 +18,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ### Cambiado
 
-- **Primer audio más temprano en *streaming*:** el haz del estirado compromete ventanas con un retardo que crece en rampa hasta 16, en vez de exigir 16 ventanas de anticipación desde el arranque, y las rampas de borde usan la cota de cola del estirado (`AudioSink::write_samples_ahead`) para no retener lo que no puede caer en los últimos 40 ms. El inicio sin cortes baja de 94 a 196 ms en los seis textos del corpus, con la misma pared y calidad; el hueco máximo entre chunks sube en la medición del baseline (de 3 a 57 ms), en los textos cortos por el hueco que sigue al primer envío, que ahora sale antes y con poco audio.
+- **Primer audio más temprano en *streaming*:** el haz del estirado compromete ventanas con un retardo que crece en rampa hasta 16, en vez de exigir 16 ventanas de anticipación desde el arranque, y las rampas de borde usan la cota de cola del estirado (`AudioSink::write_samples_ahead`) para no retener lo que no puede caer en los últimos 40 ms. El inicio sin cortes baja de 94 a 218 ms en los seis textos del corpus, con la misma pared y calidad; el hueco máximo entre chunks no cambia de forma consistente y solo sube en la frase corta en inglés, por el hueco que sigue al primer envío, que ahora sale antes y con poco audio.
 - **Cambia el audio de referencia:** cambian los seis hashes de la tabla, con las mismas duraciones (inglés: corta `d1c81dcc78f53438`, intermedia `3fdec7cb3892d2fc`, larga `ae282a19d6426402`; español: corta `b2c50b94670d508d`, intermedia `0db5b21d6f8b885e`, larga `19016bd578448d98`). Buffer y Stream siguen dando el mismo PCM.
 - **Corpus del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) redefine su corpus como seis síntesis (corta, intermedia y larga en español y en inglés) y publica la foto de la 1.6.0 medida contra la v1.5.0; la justificación de la voz aceptada pasa al ADR-008.
 
