@@ -107,7 +107,7 @@ commands:
             - ~/openblas
 
   instalar_rust_unix:
-    description: Instala Rust con caché de ~/.cargo (clave por sistema y versión del toolchain fijada en rust-toolchain.toml)
+    description: Instala Rust con caché de ~/.cargo (clave por sistema, arquitectura y versión del toolchain fijada en rust-toolchain.toml; ~/.cargo lleva binarios rustup/rustc de la arquitectura que lo guardó, por eso x86_64 y ARM64 no comparten clave)
     parameters:
       cache_key:
         type: string
@@ -138,7 +138,7 @@ commands:
           name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
           command: bash scripts/ci-check-licenses.sh
 
-  probar_unix:
+  ejecutar-tests-unix:
     steps:
       - run:
           name: clippy (-D warnings)
@@ -159,9 +159,9 @@ commands:
   # va dentro del mismo script de cada paso, como primera linea del comando.
   # (Sin anchor: el prologo se repite como texto dentro de cada comando.)
 
-  # Mismo contenido y mismos nombres de paso que probar_unix, con el prologo de
+  # Mismo contenido y mismos nombres de paso que ejecutar-tests-unix, con el prologo de
   # entorno al frente de cada comando y el target explicito.
-  probar_windows:
+  ejecutar-tests-windows:
     steps:
       - run:
           name: clippy (-D warnings)
@@ -388,7 +388,7 @@ commands:
             dist/bin-<< parameters.triple >>/qwen_tts --self-test
 
 jobs:
-  probar-linux-x64:
+  ejecutar-tests-linux-x64:
     docker:
       - image: cimg/base:current
     resource_class: large
@@ -399,13 +399,13 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-x64-v1
       - comprobar_avisos_licencias
       - descargar_modelo:
           cache_key: base-model-v1-linux
-      - probar_unix
+      - ejecutar-tests-unix
 
-  probar-linux-arm64:
+  ejecutar-tests-linux-arm64:
     docker:
       - image: cimg/base:current
     resource_class: arm.large
@@ -416,12 +416,12 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-arm64-v1
       - descargar_modelo:
           cache_key: base-model-v1-linux
-      - probar_unix
+      - ejecutar-tests-unix
 
-  probar-macos-arm64:
+  ejecutar-tests-macos-arm64:
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
@@ -434,9 +434,9 @@ jobs:
           cache_key: rust-1.96.0-macos-v1
       - descargar_modelo:
           cache_key: base-model-v1-macos
-      - probar_unix
+      - ejecutar-tests-unix
 
-  probar-windows-x64:
+  ejecutar-tests-windows-x64:
     executor:
       name: win/server-2022
       size: large
@@ -444,7 +444,7 @@ jobs:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
       - preparar_windows
-      - probar_windows
+      - ejecutar-tests-windows
 
   medir-linux-x64:
     docker:
@@ -455,7 +455,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-x64-v1
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - compilar_y_medir_unix
@@ -469,7 +469,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-arm64-v1
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - compilar_y_medir_unix
@@ -514,7 +514,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-arm64-v1
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - comparar_kernels_unix
@@ -562,7 +562,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-manylinux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-x64-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -582,7 +582,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-armv8-manylinux-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-v1
+          cache_key: rust-1.96.0-linux-arm64-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -751,17 +751,17 @@ jobs:
           command: bash scripts/ci-publish-release.sh dist/release
 
 workflows:
-  probar:
+  ejecutar-tests:
     when:
       and:
         - not: << pipeline.parameters.measure >>
         - not: << pipeline.parameters.kernels >>
         - not: << pipeline.parameters.release_dry_run >>
     jobs:
-      - probar-linux-x64
-      - probar-linux-arm64
-      - probar-macos-arm64
-      - probar-windows-x64
+      - ejecutar-tests-linux-x64
+      - ejecutar-tests-linux-arm64
+      - ejecutar-tests-macos-arm64
+      - ejecutar-tests-windows-x64
   measure:
     when: << pipeline.parameters.measure >>
     jobs:
