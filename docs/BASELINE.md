@@ -251,22 +251,28 @@ Medianas de 5 bloques por celda sobre el corpus completo, en ambos modos, con el
 
 ## 11. Mediciones de plataforma en CI
 
-`scripts/ci-measure-rtf.sh` mide una máquina virtual de CircleCI sin carga: `--caps`, `--self-test` y 3 síntesis de la frase corta y la larga en inglés con la voz `default`, `-j 4` y semilla 4, con el RTF de la línea `Audio:` del log (tiempo de síntesis entre el audio entregado, el mismo RTF de §3, pero medido en el proceso y no en un cliente HTTP). El flujo `measure` lo ejecuta en macOS ARM64 (`m4pro.medium`), Linux ARM64 (Docker `arm.large`) y Windows x86_64 (`large`). El plan de CircleCI del proyecto no ofrece máquinas Linux de más de 4 vCPU (ni Docker `xlarge`/`arm.xlarge` ni máquina `xlarge`/`arm.xlarge`), así que Linux solo se mide con 4 vCPU.
+El flujo `measure` de CircleCI ejecuta `scripts/ci-measure-rtf.sh` en cuatro máquinas virtuales: Linux x86_64 (Docker `large`, 4 vCPU), Linux ARM64 (Docker `arm.large`, 4 vCPU Neoverse N1), macOS ARM64 (`m4pro.medium`, Apple M4 Pro de 6 núcleos) y Windows x86_64 (`large`, 4 núcleos). En cada una, con `-j 4` y semilla 4:
 
-Cada cifra dice si **esa máquina concreta** va en tiempo real, no si lo hace la plataforma con otro número de núcleos, y **no se compara con el equipo de referencia**: otra máquina, otra carga del sistema, otros textos y otro punto de medida.
+- `--caps`, `--self-test` y el autotest de la carga sintética;
+- puerta de determinismo: dos generaciones por texto con el mismo hash, que es la referencia de esa máquina (otra CPU u otro BLAS dan otro PCM, igual de determinista) y que toda corrida medida tiene que reproducir;
+- el corpus completo de §4 sin carga y con un hilo de `scripts/SyntheticLoad.ps1` copiando 256 MiB en bucle (la carga de §10; en Linux y macOS con PowerShell 7.4.6), en 3 rondas alternadas;
+- el RTF de la línea `Audio:` del log: tiempo de síntesis entre el audio entregado, el mismo RTF de §3, pero medido en el proceso y no en un cliente HTTP, así que no incluye inicio sin cortes ni stalls;
+- el veredicto de §10.1 para esa máquina: tiempo real si la mediana de RTF es menor que 1 en todos los textos.
+
+El plan de CircleCI del proyecto no ofrece máquinas Linux de más de 4 vCPU (ni Docker `xlarge`/`arm.xlarge` ni máquina `xlarge`/`arm.xlarge`), así que Linux solo se mide con 4 vCPU. Cada cifra dice si **esa máquina concreta** va en tiempo real, no si lo hace la plataforma con otro número de núcleos, y **no se compara con el equipo de referencia**: otra máquina, otra carga del sistema y otro punto de medida.
 
 ### 11.1 Resultados de la 2.0.0
 
-RTF de cada una de las 3 corridas (mín.–máx.), con el código de la 2.0.0:
+Pipeline `measure` sobre el código de la 2.0.0: rango de las medianas de RTF de los seis textos (3 rondas por condición) y veredicto de §10.1 para cada máquina:
 
-| Máquina | Núcleos | Frase larga | Frase corta | Tiempo real en esa máquina |
+| Máquina | Núcleos | Sin carga | Con 1 hilo de carga | Tiempo real en esa máquina |
 |---|---|---|---|---|
-| macOS ARM64, Apple M4 Pro (`m4pro.medium`) | 6 | 0,18–0,19 | 0,21 | sí |
-| Windows x86_64 (`large`) | 4 | 0,94–0,99 | 1,04–1,08 | solo la frase larga |
-| Linux x86_64, Xeon con OpenBLAS `SkylakeX` (Docker `large`) | 4 vCPU | 0,83–0,86 | 0,91–1,10 | la frase larga; la corta, al límite |
-| Linux ARM64, Neoverse N1 (Docker `arm.large`) | 4 vCPU | 1,16–1,17 | 1,25–1,27 | no |
+| macOS ARM64, Apple M4 Pro (`m4pro.medium`) | 6 | 0,19–0,24 | 0,21–0,26 | sí, sin carga y con carga |
+| Linux x86_64, Xeon con OpenBLAS `SkylakeX` (Docker `large`) | 4 vCPU | 0,93–1,18 | 1,12–1,38 | no |
+| Linux ARM64, Neoverse N1 (Docker `arm.large`) | 4 vCPU | 1,14–1,41 | 1,37–1,65 | no |
+| Windows x86_64 (`large`) | 4 | 1,20–1,52 | 1,27–2,11 | no |
 
-Linux x86_64 se midió con el mismo script en Docker `large`, fuera del flujo `measure`. Son máquinas virtuales compartidas: entre ejecuciones sus cifras varían más que en el equipo de referencia.
+El texto más exigente es `es-corta` en todas las máquinas salvo en Windows con carga. Son máquinas virtuales compartidas y su ruido es mucho mayor que el del equipo de referencia: en Windows las corridas individuales van de 0,95 a 2,85 sin carga, y otra ejecución del mismo flujo da la frase larga sin carga a 0,94–0,99 en Windows y a 0,83–0,86 en Linux x86_64. Por eso el requisito de Windows lo fija §10, no esta tabla.
 
 ## Anexo A. Reproducción mínima
 

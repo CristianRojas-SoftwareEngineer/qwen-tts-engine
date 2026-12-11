@@ -4,12 +4,15 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+### Cambiado
+
+- **Medición de plataformas en CI:** el flujo `measure` mide el corpus completo sin carga y con la carga sintética de referencia, con puerta de determinismo, en Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64, y resume la mediana por texto y el veredicto de tiempo real de cada máquina ([`docs/BASELINE.md`](docs/BASELINE.md) §11).
+
 ### Corregido
 
-- **Determinismo y `-j`:** el contrato de uso y el contrato numérico precisan que el mismo audio exige también el mismo `-j`, porque el número de hilos fija el orden de reducción de BLAS; con otro `-j` el audio es otro, igual de determinista.
-- **Requisitos del README:** la tabla de requisitos ya no da veredictos por plataforma a partir de una sola máquina: una columna de verificación de significado único distingue el equipo de referencia, las máquinas virtuales de la CI y lo no verificado, y los veredictos de tiempo real quedan ligados a la máquina medida.
-- **Linux y la CI:** [`docs/BASELINE.md`](docs/BASELINE.md) §11 añade Linux x86_64 con 4 vCPU (RTF 0,83–0,86 en la frase larga) y registra que el plan de CircleCI del proyecto no ofrece máquinas Linux de más de 4 vCPU.
+- **Requisitos de hardware del README:** la tabla de requisitos ya no da veredictos por plataforma a partir de una sola máquina; su columna de verificación dice qué se midió y dónde. Con las mediciones de la CI, 6 núcleos de Apple M4 Pro quedan verificados para tiempo real con carga, y las máquinas Linux de 4 vCPU (las mayores que ofrece el plan de CircleCI del proyecto) no llegan ni sin carga, así que el requisito de Linux queda en más de 4 núcleos, con 8 sin verificar.
 - **CPU sin AVX2:** el requisito de AVX2 y FMA se apoya en una cota medida: los kernels escalares, forzados en el equipo de referencia, van a RTF 2,44–2,73 (§10.2).
+- **Determinismo y `-j`:** el contrato de uso y el contrato numérico precisan que el mismo audio exige también el mismo `-j`, porque el número de hilos fija el orden de reducción de BLAS; con otro `-j` el audio es otro, igual de determinista.
 - **Nombres de los paquetes de la release:** la documentación los nombra con la `v` del tag (`qwen-tts-engine-v<versión>-<triple>`), como los genera la CI.
 
 ## [2.0.0] — 2026-12-11

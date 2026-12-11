@@ -67,11 +67,11 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 | Plataforma | CPU | Núcleos físicos | RAM | Disco | Verificación |
 |---|---|---|---|---|---|
 | **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** (6, al límite) | 8 GB, doble canal | ~2,5 GB (el modelo) | Equipo de referencia con 8, 6 y 4 núcleos, sin carga y con carga |
-| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | Sin verificar | 8 GB, doble canal | ~2,5 GB | Solo una máquina virtual de 4 vCPU, sin carga |
-| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | Sin verificar | 8 GB | ~2,5 GB | Solo una máquina virtual de 6 núcleos (Apple M4 Pro), sin carga |
-| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | Sin verificar | 8 GB | ~2,5 GB | Solo una máquina virtual de 4 vCPU (Neoverse N1), sin carga |
+| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | Más de 4 (8 sin verificar) | 8 GB, doble canal | ~2,5 GB | Máquina virtual de 4 vCPU, sin carga y con carga |
+| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | 6 con un Apple M4 Pro (otros chips sin verificar) | 8 GB | ~2,5 GB | Máquina virtual de 6 núcleos (Apple M4 Pro), sin carga y con carga |
+| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | Más de 4 (8 sin verificar) | 8 GB | ~2,5 GB | Máquina virtual de 4 vCPU (Neoverse N1), sin carga y con carga |
 
-El requisito de núcleos solo está verificado donde hay mediciones con carga: en el equipo de referencia. En las demás plataformas la CI del proyecto solo dispone de máquinas de 4 a 6 núcleos y sin carga, así que su requisito queda sin verificar; sus cifras, abajo, dicen únicamente si esa máquina concreta va en tiempo real.
+El requisito de núcleos está verificado en el equipo de referencia (Windows) y en la máquina de 6 núcleos con Apple M4 Pro. En Linux la CI del proyecto solo dispone de máquinas de 4 vCPU, que no llegan a tiempo real ni sin carga; con 8 núcleos se espera el mismo comportamiento que en Windows, porque comparten kernels, pero no está medido.
 
 ### Rendimiento medido
 
@@ -84,14 +84,16 @@ El requisito de núcleos solo está verificado donde hay mediciones con carga: e
 | 4 (`-j 4`) | 0,843 ✅ | 1,241 ❌ | 1,720 ❌ |
 | 4 (`-j 2`) | 0,879 ✅ | 1,403 ❌ | 1,869 ❌ |
 
-**Máquinas virtuales de CircleCI**, sin carga y con frases en inglés. Cada fila dice si esa máquina concreta va en tiempo real; no son comparables con el equipo de referencia:
+**Máquinas virtuales de CircleCI**, con el corpus completo y 3 rondas. La cifra es el RTF del texto más exigente (la mayor de las medianas); cada fila dice si esa máquina concreta va en tiempo real, y no es comparable con el equipo de referencia:
 
-| Máquina | Núcleos | RTF (frase larga / corta) | Tiempo real en esa máquina |
+| Máquina | Núcleos | Sin carga | 1 hilo de carga |
 |---|---|---|---|
-| macOS ARM64, Apple M4 Pro | 6 | 0,18–0,19 / 0,21 | ✅ |
-| Windows x86_64 | 4 | 0,94–0,99 / 1,04–1,08 | Solo la frase larga |
-| Linux x86_64, Xeon | 4 vCPU | 0,83–0,86 / 0,91–1,10 | La frase larga; la corta, al límite |
-| Linux ARM64, Neoverse N1 | 4 vCPU | 1,16–1,17 / 1,25–1,27 | ❌ |
+| macOS ARM64, Apple M4 Pro | 6 | 0,24 ✅ | 0,26 ✅ |
+| Linux x86_64, Xeon | 4 vCPU | 1,18 ❌ | 1,38 ❌ |
+| Linux ARM64, Neoverse N1 | 4 vCPU | 1,41 ❌ | 1,65 ❌ |
+| Windows x86_64 | 4 | 1,52 ❌ | 2,11 ❌ |
+
+Las máquinas virtuales son compartidas y varían mucho entre ejecuciones; el requisito de Windows lo fija el equipo de referencia.
 
 Notas sobre estas cifras:
 - **Búfer inicial.** En tiempo real, el cliente de *streaming* puede reproducir sin cortes tras esperar como mucho unos 0,8 s sin carga con 8 o 6 núcleos (unos 1,2 s con 4); un cliente que reproduce cada envío nada más llegar nota cortes en cuanto el equipo va justo.

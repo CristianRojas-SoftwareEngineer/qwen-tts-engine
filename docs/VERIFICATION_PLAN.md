@@ -62,7 +62,7 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
 
 | Sistema | Máquina | Target | BLAS |
 |---|---|---|---|
-| Linux x86_64 | Docker `cimg/base`, `large` (x86_64, solo en el workflow `test`) | `x86_64-unknown-linux-gnu` | OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`, en caché) |
+| Linux x86_64 | Docker `cimg/base`, `large` (x86_64, 4 vCPU; workflows `test` y `measure`) | `x86_64-unknown-linux-gnu` | OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`, en caché) |
 | Linux ARM64 | Docker `cimg/base`, `arm.large` (Neoverse N1, 4 vCPU) | `aarch64-unknown-linux-gnu` | OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`, en caché) |
 | macOS ARM64 | macOS Xcode 26.4, `m4pro.medium` (Apple M4 Pro) | `aarch64-apple-darwin` | `Accelerate` |
 | Windows x86_64 | Windows Server 2022 (orb `circleci/windows`), `large` (4 núcleos físicos) | `x86_64-pc-windows-gnu` | OpenBLAS 0.3.34 propio (`scripts/build-openblas.sh`, en caché) |
@@ -73,10 +73,12 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
   - `clippy --workspace --all-targets -- -D warnings`;
   - `cargo test --workspace --release`, con el modelo Base restaurado de la caché, así que las pruebas que lo necesitan se ejecutan;
   - `--caps` y `--self-test`.
-- **`measure`**: a mano, con el parámetro de pipeline `measure = true`, desde la web de CircleCI («Trigger Pipeline») o desde la API v2. Ejecuta `scripts/ci-measure-rtf.sh`:
-  - `--caps` y `--self-test`;
-  - 3 síntesis de la frase corta y la larga (voz `default`, inglés, `-j 4 --seed 4`), con RTF sobre el audio entregado, tiempos por etapa, TTFA y hash del PCM. Qué miden esas cifras y cómo se interpretan está en [`BASELINE.md`](BASELINE.md) §11.
-- **`kernels`**: a mano, con `kernels = true`, en Linux ARM64, macOS ARM64 y Windows x86_64. Compara `QWEN_KERNELS=auto` con `QWEN_KERNELS=scalar`, intercalados por corrida (`scripts/ci-compare-kernels.sh`): tiempos, RTF y hash del PCM de cada ruta, y el número de rutas SIMD que pasan el `--self-test`.
+- **`measure`**: a mano, con el parámetro de pipeline `measure = true`, desde la web de CircleCI («Trigger Pipeline») o desde la API v2, en los cuatro sistemas. Ejecuta `scripts/ci-measure-rtf.sh` (en Linux y macOS instala antes PowerShell 7.4.6 para la carga sintética):
+  - `--caps`, `--self-test` y el autotest de `scripts/SyntheticLoad.ps1`;
+  - puerta de determinismo: dos generaciones por texto del corpus con el mismo hash, que pasa a ser la referencia de la máquina;
+  - el corpus completo (voz `default`, `-j 4 --seed 4`) sin carga y con un hilo de carga sintética, en 3 rondas alternadas, con RTF sobre el audio entregado, tiempos por etapa, TTFA y el hash de cada corrida comprobado contra la puerta;
+  - un resumen con la mediana de RTF por texto y condición y el veredicto de tiempo real de la máquina. Qué miden esas cifras y cómo se interpretan está en [`BASELINE.md`](BASELINE.md) §11.
+- **`kernels`**: a mano, con `kernels = true`, en Linux ARM64, macOS ARM64 y Windows x86_64. Compara `QWEN_KERNELS=auto` con `QWEN_KERNELS=scalar`, intercalados por corrida en la frase corta y la larga en inglés del corpus (`scripts/ci-compare-kernels.sh`): tiempos, RTF y hash del PCM de cada ruta, y el número de rutas SIMD que pasan el `--self-test`.
 
 - **`release-dry-run`**: a mano, con `release_dry_run = true` (la API v2 con `{"branch": "main", "parameters": {"release_dry_run": true}}`, o «Trigger Pipeline»); con ese parámetro el workflow `test` no corre. Es la release completa salvo la publicación:
   - `release-linux-x64` y `release-linux-arm64`: compilan en la imagen `manylinux_2_28` (glibc 2.28) con el OpenBLAS propio, reenlazan `qwen-app` con `-Wl,-Map` para obtener el mapa del enlace y auditan el binario con `scripts/ci-audit-binary.sh` (solo bibliotecas del sistema, símbolos `GLIBC_*` ≤ 2.28 y sin `GLIBCXX_*`); después ejecutan `--caps` y `--self-test` y generan el `tar.gz`;
