@@ -6,7 +6,8 @@
 //! Pruebas de integración del contrato para clientes de proceso y HTTP: lanzan el binario real
 //! `qwen_tts` y comprueban solo lo que un cliente puede asumir (códigos de salida, estados,
 //! claves JSON, cabeceras, formato de audio y comportamiento). Ninguna aserción compara el
-//! texto de un mensaje.
+//! texto de un mensaje; del log solo se leen los números de la línea `Audio:`, que se comparan
+//! con el WAV escrito.
 //!
 //! Las pruebas sin modelo se ejecutan siempre. Las que lo necesitan viven en una sola prueba
 //! secuencial (`contract_with_model`), para que nunca haya dos procesos con el modelo cargado a

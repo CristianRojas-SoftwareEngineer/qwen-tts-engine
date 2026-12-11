@@ -188,7 +188,8 @@ fn test_eos_hold_frames() {
             "muestras entregadas de «{text}» (tras el estirado)"
         );
         // Las muestras decodificadas reales se miden sin estirar (mismo helper en todos los
-        // targets): derivarlas del número de frames contaminaba la duración esperada.
+        // targets): el número de frames por 1920 no da la duración esperada, porque el
+        // decodificador no siempre entrega eso al cerrar.
         let (generated, plain_frames) =
             generated_unstretched(&runtime, &model, &voice, &full_req, &abort, &script);
         assert_eq!(plain_frames, t.frames, "frames sin estirar de «{text}»");

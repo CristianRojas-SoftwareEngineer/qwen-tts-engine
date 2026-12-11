@@ -573,7 +573,7 @@ impl StretchStage {
                 break;
             }
             if !finishing {
-                // La última muestra que el frame `smoothed_up_to` puede cerrar: los frames
+                // La última muestra que el frame `sm_smoothed_up_to` puede cerrar: los frames
                 // posteriores empiezan después de `p` y ya no lo tocan.
                 let k_hi = ((p + 512) / 256) as isize;
                 if k_hi > self.sm_smoothed_up_to {

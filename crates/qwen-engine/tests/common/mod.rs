@@ -18,7 +18,8 @@ pub struct TestDir(PathBuf);
 
 #[allow(dead_code)] // no todos los binarios de prueba que comparten este módulo lo usan
 impl TestDir {
-    /// Crea la carpeta `name` en el temporal del sistema, descartando un resto previo.
+    /// Crea la carpeta `name` en el temporal del proceso (`std::env::temp_dir`, que Cargo apunta a
+    /// `target`), descartando un resto previo.
     pub fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(name);
         let _ = std::fs::remove_dir_all(&dir);
