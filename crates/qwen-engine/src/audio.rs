@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
@@ -1282,116 +1282,6 @@ impl PcmWrite for StdoutWriter {
     fn finish(&mut self) -> std::io::Result<()> {
         Ok(())
     }
-}
-
-fn ffmpeg_convert_hint(path: &Path) -> String {
-    format!(
-        "La clonación de voz requiere un WAV de 24 kHz (PCM, 16 bits, mono).\nConvierte primero:\n  ffmpeg -i \"{}\" -ar 24000 -ac 1 output.wav",
-        path.display()
-    )
-}
-
-/// Único lector WAV de la clonación: solo WAV PCM mono de 16 bits a 24 kHz; cualquier otra cosa da un error con la sugerencia de `ffmpeg`.
-pub fn read_wav_24khz(path: &Path) -> Result<Vec<f32>, EngineError> {
-    let hint = ffmpeg_convert_hint(path);
-    let invalid = |msg: String| EngineError::InvalidArg(format!("{msg}\n{hint}"));
-
-    let f = File::open(path).map_err(|e| {
-        EngineError::InvalidArg(format!(
-            "Error: no se puede abrir el archivo {}: {e}",
-            path.display()
-        ))
-    })?;
-    let mut r = BufReader::new(f);
-    let mut riff_hdr = [0u8; 12];
-    let n = r.read(&mut riff_hdr)?;
-    if n < 12 || &riff_hdr[..4] != b"RIFF" || &riff_hdr[8..12] != b"WAVE" {
-        return Err(invalid(format!(
-            "Error: {} no es un archivo WAV",
-            path.display()
-        )));
-    }
-
-    // (formato, canales, frecuencia, bits por muestra)
-    let mut fmt: Option<(u16, u16, u32, u16)> = None;
-    let mut raw_data: Option<Vec<u8>> = None;
-
-    loop {
-        let mut chunk_id = [0u8; 4];
-        if r.read_exact(&mut chunk_id).is_err() {
-            break;
-        }
-        let mut sz_buf = [0u8; 4];
-        if r.read_exact(&mut sz_buf).is_err() {
-            break;
-        }
-        let chunk_size = u32::from_le_bytes(sz_buf);
-
-        if &chunk_id == b"fmt " {
-            let truncated = || invalid(format!("Error: chunk fmt truncado en {}", path.display()));
-            if chunk_size < 16 {
-                return Err(truncated());
-            }
-            let mut fmt_buf = [0u8; 16];
-            r.read_exact(&mut fmt_buf).map_err(|_| truncated())?;
-            fmt = Some((
-                u16::from_le_bytes([fmt_buf[0], fmt_buf[1]]),
-                u16::from_le_bytes([fmt_buf[2], fmt_buf[3]]),
-                u32::from_le_bytes([fmt_buf[4], fmt_buf[5], fmt_buf[6], fmt_buf[7]]),
-                u16::from_le_bytes([fmt_buf[14], fmt_buf[15]]),
-            ));
-            let extra = (chunk_size as usize) - 16 + ((chunk_size & 1) as usize);
-            if extra > 0 {
-                r.seek(SeekFrom::Current(extra as i64))?;
-            }
-        } else if &chunk_id == b"data" {
-            let mut buf = Vec::new();
-            let mut limited = (&mut r).take((chunk_size as u64).min(256 * 1024 * 1024));
-            limited.read_to_end(&mut buf)?;
-            raw_data = Some(buf);
-            break;
-        } else {
-            let skip = (chunk_size as i64) + ((chunk_size & 1) as i64);
-            if r.seek(SeekFrom::Current(skip)).is_err() {
-                break;
-            }
-        }
-    }
-
-    let Some((audio_format, num_channels, sample_rate, bits_per_sample)) = fmt else {
-        return Err(invalid(format!(
-            "Error: el archivo WAV no tiene chunk fmt: {}",
-            path.display()
-        )));
-    };
-    if audio_format != 1
-        || num_channels != 1
-        || bits_per_sample != 16
-        || sample_rate as usize != SAMPLE_RATE
-    {
-        return Err(invalid(format!(
-            "Error: {} debe ser WAV PCM mono de 16 bits a {SAMPLE_RATE} Hz (se obtuvo: formato {audio_format}, {num_channels} canales, {bits_per_sample} bits, {sample_rate} Hz)",
-            path.display()
-        )));
-    }
-
-    let raw = raw_data.ok_or_else(|| {
-        invalid(format!(
-            "Error: el archivo WAV no tiene chunk data: {}",
-            path.display()
-        ))
-    })?;
-    if raw.is_empty() {
-        return Err(invalid(format!(
-            "Error: chunk data vacío en el archivo WAV: {}",
-            path.display()
-        )));
-    }
-
-    Ok(raw
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0f32)
-        .collect())
 }
 
 #[cfg(test)]

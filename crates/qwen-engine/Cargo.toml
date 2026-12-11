@@ -13,6 +13,8 @@ repository.workspace = true
 [dependencies]
 qwen-kernels = { path = "../qwen-kernels" }
 qwen-core = { path = "../qwen-core" }
+symphonia = { version = "0.6.1", default-features = false, features = ["wav", "pcm", "flac", "mp3", "ogg", "vorbis", "isomp4", "aac", "alac"] }
+rubato = { version = "5.1.1", default-features = false }
 
 [dev-dependencies]
 sha2 = "0.10"

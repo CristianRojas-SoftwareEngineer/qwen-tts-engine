@@ -231,7 +231,7 @@ fn missing_model_dir_exits_1() {
 }
 
 // ---------------------------------------------------------------------------
-// WAV mínimo, escrito y leído por la prueba (sin ffmpeg)
+// WAV mínimo, escrito y leído por la prueba
 // ---------------------------------------------------------------------------
 
 struct Wav {
@@ -271,27 +271,6 @@ fn parse_wav(bytes: &[u8]) -> Wav {
         pos = body + size + (size & 1);
     }
     panic!("el WAV no tiene fragmento data");
-}
-
-fn write_wav(path: &Path, channels: u16, rate: u32, samples: &[i16]) {
-    let data_len = (samples.len() * 2) as u32;
-    let mut out = Vec::with_capacity(44 + samples.len() * 2);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data_len).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&channels.to_le_bytes());
-    out.extend_from_slice(&rate.to_le_bytes());
-    out.extend_from_slice(&(rate * u32::from(channels) * 2).to_le_bytes());
-    out.extend_from_slice(&(channels * 2).to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data_len.to_le_bytes());
-    for s in samples {
-        out.extend_from_slice(&s.to_le_bytes());
-    }
-    fs::write(path, out).unwrap();
 }
 
 // ---------------------------------------------------------------------------
@@ -568,35 +547,29 @@ fn contract_with_model() {
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
         .collect();
     assert!(samples.len() > 24000, "la referencia es demasiado corta");
-    let stereo: Vec<i16> = samples.iter().flat_map(|&s| [s, s]).collect();
-    let rate48: Vec<i16> = samples.iter().flat_map(|&s| [s, s]).collect();
-    let ref_stereo = tmp.join("ref_stereo.wav");
-    let ref_48k = tmp.join("ref_48k.wav");
-    write_wav(&ref_stereo, 2, 24000, &stereo);
-    write_wav(&ref_48k, 1, 48000, &rate48);
 
-    // 2. Estéreo y 48 kHz como referencia salen con 1 antes de cargar el modelo.
-    for (name, wav_path) in [("estéreo", &ref_stereo), ("48 kHz", &ref_48k)] {
-        let out = tmp.join("rechazada.qvoice");
-        let (code, elapsed) = run(
-            &[
-                "-d",
-                &model,
-                "--ref-audio",
-                &wav_path.to_string_lossy(),
-                "--save-voice",
-                &out.to_string_lossy(),
-            ],
-            &[],
-            Duration::from_secs(30),
-        );
-        assert_eq!(code, Some(1), "referencia {name}");
-        assert!(
-            elapsed < Duration::from_secs(2),
-            "referencia {name}: tardó {elapsed:?}"
-        );
-        assert!(!out.exists(), "referencia {name}: no debe dejar archivo");
-    }
+    // 2. Un archivo de vídeo como referencia sale con 1 antes de cargar el modelo.
+    let video = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../qwen-engine/tests/fixtures/video-audio.mp4");
+    let out = tmp.join("rechazada.qvoice");
+    let (code, elapsed) = run(
+        &[
+            "-d",
+            &model,
+            "--ref-audio",
+            &video.to_string_lossy(),
+            "--save-voice",
+            &out.to_string_lossy(),
+        ],
+        &[],
+        Duration::from_secs(30),
+    );
+    assert_eq!(code, Some(1), "referencia de vídeo");
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "referencia de vídeo: tardó {elapsed:?}"
+    );
+    assert!(!out.exists(), "referencia de vídeo: no debe dejar archivo");
 
     // 3. Clonado con --watch-stdin y la entrada abierta hasta que el proceso termina.
     let voice_ok = tmp.join("clon.qvoice");

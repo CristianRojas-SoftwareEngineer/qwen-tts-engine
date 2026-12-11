@@ -11,7 +11,7 @@ use qwen_core::config::{DEFAULT_LANGUAGE_ID, MEL_DIM, SAMPLE_RATE};
 use qwen_core::QVoiceFile;
 use qwen_kernels::ComputeRuntime;
 
-use crate::audio::read_wav_24khz;
+use crate::reference_audio::load_reference_audio;
 use crate::error::EngineError;
 use crate::model::Model06B;
 use crate::voice_clone::{mel_spectrogram, speaker_encoder_forward};
@@ -182,18 +182,20 @@ pub fn clone_voice_from_samples(
     })
 }
 
-/// Clona una voz desde un archivo WAV de referencia (PCM mono de 16 bits a 24 kHz).
+/// Clona una voz desde un archivo de referencia en cualquier formato de audio admitido
+/// (WAV, FLAC, MP3, Ogg Vorbis o M4A).
 ///
-/// Lee el WAV y delega en [`clone_voice_from_samples`]. Devuelve solo el perfil (`QVoiceFile`,
-/// con `lang_id` 0 si no se dio idioma): es lo que se guarda y de lo que se construye la voz
-/// con [`Voice::from_qvoice`].
+/// Lee y convierte la referencia a mono de 24 kHz con el lector del motor y delega en
+/// [`clone_voice_from_samples`]. Devuelve solo el perfil (`QVoiceFile`, con `lang_id` 0 si
+/// no se dio idioma): es lo que se guarda y de lo que se construye la voz con
+/// [`Voice::from_qvoice`].
 pub fn clone_voice(
     runtime: &ComputeRuntime,
     model: &Model06B,
     ref_wav: &Path,
     opts: &CloneOptions,
 ) -> Result<QVoiceFile, EngineError> {
-    let audio = read_wav_24khz(ref_wav)?;
+    let audio = load_reference_audio(ref_wav)?;
     if !opts.silent {
         eprintln!(
             "Audio de referencia: {} ({} muestras, {} Hz, {:.2}s)",

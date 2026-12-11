@@ -14,7 +14,7 @@ use qwen_core::{
     SpanSpec,
 };
 use qwen_engine::{
-    clone_voice, clone_voice_from_samples, encode_wav_bytes, read_wav_24khz, write_wav,
+    clone_voice, clone_voice_from_samples, encode_wav_bytes, load_reference_audio, write_wav,
     AbortHandle, CloneOptions, Delivery, MemorySink, Model06B, SessionScratch, SynthesisRequest,
     Synthesizer, Voice,
 };
@@ -33,62 +33,135 @@ fn temp_dir(name: &str) -> common::TestDir {
     common::TestDir::new(&format!("qwen_engine_voice_clone_tests_{name}"))
 }
 
+fn fixture(nombre: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(nombre)
+}
+
+fn wav_bytes(channels: u16, rate: u32, bits: u16, format: u16, samples: &[f32]) -> Vec<u8> {
+    // WAV PCM o flotante con la profundidad pedida, para ejercitar la conversión del lector.
+    let bytes_per = (bits / 8) as usize;
+    let data_size = (samples.len() * bytes_per) as u32;
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_size).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&format.to_le_bytes());
+    out.extend_from_slice(&channels.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * channels as u32 * bits as u32 / 8).to_le_bytes());
+    out.extend_from_slice(&(channels * bits / 8).to_le_bytes());
+    out.extend_from_slice(&bits.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_size.to_le_bytes());
+    for &s in samples {
+        match (format, bits) {
+            (1, 16) => out.extend_from_slice(&((s * 32768.0).round().clamp(-32768.0, 32767.0) as i16).to_le_bytes()),
+            (1, 24) => {
+                let v = (s * 8388608.0).round().clamp(-8388608.0, 8388607.0) as i32;
+                out.extend_from_slice(&v.to_le_bytes()[..3]);
+            }
+            (3, 32) => out.extend_from_slice(&s.to_le_bytes()),
+            _ => panic!("combinación no soportada por la prueba"),
+        }
+    }
+    out
+}
+
 #[test]
-fn test_wav_validation_and_ffmpeg_hints() {
-    let guard = temp_dir("wav_validation");
+fn test_reference_audio_formats_and_identity() {
+    let guard = temp_dir("reference_audio");
     let dir = guard.path();
+    let sine48: Vec<f32> = (0..24000)
+        .map(|i| ((i as f32) * 2.0 * std::f32::consts::PI * 440.0 / 48000.0).sin() * 0.2)
+        .collect();
+
+    // Cada formato admitido se lee a mono de 24 kHz con duración aproximada de 0,5 s.
+    for name in [
+        "tone-440.flac",
+        "tone-440.mp3",
+        "tone-440.ogg",
+        "tone-440.m4a",
+        "tone-440-alac.m4a",
+    ] {
+        let samples = load_reference_audio(&fixture(name))
+            .unwrap_or_else(|e| panic!("formato {name} rechazado: {e}"));
+        assert!(
+            (10800..13200).contains(&samples.len()),
+            "{name}: {} muestras",
+            samples.len()
+        );
+        assert!(samples.iter().all(|s| s.is_finite()), "{name} con muestras no finitas");
+    }
+
+    // WAV estéreo de 48 kHz: la mezcla promedia los canales idénticos.
+    let stereo: Vec<f32> = sine48.iter().flat_map(|&s| [s, s]).collect();
+    let wav = dir.join("stereo48.wav");
+    fs::write(&wav, wav_bytes(2, 48000, 16, 1, &stereo)).unwrap();
+    let samples = load_reference_audio(&wav).unwrap();
+    assert!((11400..12600).contains(&samples.len()), "{} muestras", samples.len());
+
+    // WAV de 24 bits y flotante de 32 bits a 48 kHz también se convierten.
+    for (bits, format) in [(24u16, 1u16), (32, 3)] {
+        let wav = dir.join(format!("ref_{bits}.wav"));
+        fs::write(&wav, wav_bytes(1, 48000, bits, format, &sine48)).unwrap();
+        let samples = load_reference_audio(&wav).unwrap();
+        assert!((11400..12600).contains(&samples.len()), "{bits} bits: {} muestras", samples.len());
+    }
+
+    // Identidad: un WAV mono de 16 bits a 24 kHz da exactamente las mismas muestras
+    // que i16 / 32768 (el lector histórico).
     let samples24: Vec<f32> = (0..24000)
         .map(|i| ((i as f32) * 0.05).sin() * 0.2)
         .collect();
+    let wav24 = dir.join("ref24.wav");
+    // Sin las rampas de borde del escritor de síntesis: el archivo contiene las muestras tal cual.
+    fs::write(&wav24, wav_bytes(1, 24000, 16, 1, &samples24)).unwrap();
+    let expected: Vec<f32> = samples24
+        .iter()
+        .map(|&s| ((s * 32768.0).round().clamp(-32768.0, 32767.0) as i16) as f32 / 32768.0)
+        .collect();
+    assert_eq!(load_reference_audio(&wav24).unwrap(), expected);
 
-    // 1. Un archivo que no es WAV da la pista de ffmpeg
-    let fake = dir.join("fake.mp3");
-    fs::write(&fake, b"dummy").unwrap();
-    let err = read_wav_24khz(&fake).unwrap_err().to_string();
+    // Con otra frecuencia y a la misma frecuencia también se lee entero.
+    let wav16 = dir.join("ref16.wav");
+    fs::write(&wav16, wav_bytes(1, 16000, 16, 1, &samples24[..8000])).unwrap();
+    let samples16 = load_reference_audio(&wav16).unwrap();
+    assert!((11400..12600).contains(&samples16.len()), "{} muestras", samples16.len());
+}
+
+#[test]
+fn test_reference_audio_rejections() {
+    let guard = temp_dir("reference_reject");
+    let dir = guard.path();
+
+    // Un MP4 con pista de vídeo se rechaza nombrando los formatos admitidos.
+    let err = load_reference_audio(&fixture("video-audio.mp4"))
+        .unwrap_err()
+        .to_string();
     assert!(
-        err.contains("ffmpeg -i") && err.contains("24000"),
+        err.contains("WAV, FLAC, MP3, Ogg Vorbis o M4A") && err.contains("vídeo"),
         "se obtuvo: {err}"
     );
+    assert!(!err.contains("ffmpeg"), "sin remisión a herramientas externas: {err}");
 
-    // 2. Una firma que no es RIFF/WAVE se rechaza aunque la extensión sea .wav
-    let bad_mp3 = dir.join("disguised_mp3.wav");
-    fs::write(&bad_mp3, b"ID3\x03\x00\x00\x00\x00\x00\x00\x00\x00").unwrap();
-    let err = read_wav_24khz(&bad_mp3).unwrap_err().to_string();
-    assert!(
-        err.contains("no es un archivo WAV") && err.contains("ffmpeg -i"),
-        "se obtuvo: {err}"
-    );
+    // Un archivo de texto se rechaza.
+    let text = dir.join("not_audio.txt");
+    fs::write(&text, b"esto no es audio").unwrap();
+    let err = load_reference_audio(&text).unwrap_err().to_string();
+    assert!(err.contains("WAV, FLAC, MP3, Ogg Vorbis o M4A"), "se obtuvo: {err}");
 
-    // 3. Un WAV de otra frecuencia (16000 Hz) falla de forma explícita
-    let wav_16k = dir.join("ref_16k.wav");
-    let mut bytes = encode_wav_bytes(&vec![0.1f32; 16000]);
-    bytes[24..28].copy_from_slice(&16000u32.to_le_bytes());
-    fs::write(&wav_16k, bytes).unwrap();
-    let err = read_wav_24khz(&wav_16k).unwrap_err().to_string();
-    assert!(
-        err.contains("16000 Hz") && err.contains("ffmpeg -i"),
-        "se obtuvo: {err}"
-    );
+    // Un WAV vacío se rechaza.
+    let empty = dir.join("empty.wav");
+    fs::write(&empty, wav_bytes(1, 24000, 16, 1, &[])).unwrap();
+    assert!(load_reference_audio(&empty).is_err());
 
-    // 4. Un WAV estéreo se rechaza
-    let wav_stereo = dir.join("stereo.wav");
-    let mut bytes = encode_wav_bytes(&samples24[..2400]);
-    bytes[22..24].copy_from_slice(&2u16.to_le_bytes());
-    fs::write(&wav_stereo, bytes).unwrap();
-    let err = read_wav_24khz(&wav_stereo).unwrap_err().to_string();
-    assert!(err.contains("2 canales"), "se obtuvo: {err}");
-
-    // 5. Un WAV válido a 24 kHz se lee entero
-    let wav_24k = dir.join("ref_24k.wav");
-    write_wav(&wav_24k, &samples24).unwrap();
-    assert_eq!(read_wav_24khz(&wav_24k).unwrap().len(), 24000);
-
-    // 6. Un WAV con sample_rate = 0 falla
-    let wav_sr0 = dir.join("bad_sr0.wav");
-    let mut bytes = encode_wav_bytes(&samples24[..128]);
-    bytes[24..28].copy_from_slice(&0u32.to_le_bytes());
-    fs::write(&wav_sr0, bytes).unwrap();
-    assert!(read_wav_24khz(&wav_sr0).is_err());
+    // Un archivo inexistente se rechaza nombrando la ruta.
+    let missing = dir.join("missing.wav");
+    let err = load_reference_audio(&missing).unwrap_err().to_string();
+    assert!(err.contains("missing.wav"), "se obtuvo: {err}");
 }
 
 /// Bits exactos (`f32::to_bits`) de los valores 0, 511 y 1023 de `assets/default_voice.xvec`.
@@ -236,7 +309,7 @@ fn test_clone_from_default_voice_e2e() {
         },
     )
     .unwrap();
-    let raw_ref = read_wav_24khz(&ref_wav).unwrap();
+    let raw_ref = load_reference_audio(&ref_wav).unwrap();
     let xvec_from_samples = clone_voice_from_samples(
         &runtime,
         &model,

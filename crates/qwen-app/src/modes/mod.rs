@@ -17,7 +17,7 @@ use std::process;
 use std::thread;
 
 use qwen_core::config::lookup_language;
-use qwen_engine::{read_wav_24khz, Model06B, Synthesizer};
+use qwen_engine::{load_reference_audio, Model06B, Synthesizer};
 use qwen_kernels::ComputeRuntime;
 
 use crate::cli::{CliArgs, CliMode};
@@ -65,7 +65,7 @@ pub fn run_with_model(cfg: CliArgs, cores: usize) -> Result<i32, String> {
 
     // Validación temprana de la referencia antes de cargar el modelo
     if let Some(ref ref_audio) = cfg.ref_audio {
-        read_wav_24khz(Path::new(ref_audio)).map_err(|e| e.to_string())?;
+        load_reference_audio(Path::new(ref_audio)).map_err(|e| e.to_string())?;
     }
     if cfg.watch_stdin {
         spawn_stdin_watcher()?;

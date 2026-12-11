@@ -15,6 +15,7 @@ pub mod error;
 pub mod model;
 pub mod pipeline;
 mod prompt;
+pub mod reference_audio;
 pub mod request;
 pub mod speech_decoder;
 pub mod synth;
@@ -23,9 +24,9 @@ pub mod voice;
 pub mod voice_clone;
 
 pub use audio::{
-    encode_wav_bytes, read_wav_24khz, write_wav, AudioSink, EdgeRampSink, MemorySink, PcmWrite,
-    StdoutWriter,
+    encode_wav_bytes, write_wav, AudioSink, EdgeRampSink, MemorySink, PcmWrite, StdoutWriter,
 };
+pub use reference_audio::load_reference_audio;
 pub use error::EngineError;
 pub use model::{AbortHandle, Model06B, SessionScratch, SynthesisTiming};
 pub use request::{
