@@ -62,7 +62,7 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 
 ### Requisitos para sintetizar en tiempo real
 
-«Tiempo real» significa que el motor genera el audio más rápido de lo que dura (RTF < 1, la mediana en todos los textos del corpus de evaluación), así que el *streaming* no se corta una vez que el cliente ha acumulado un búfer inicial. El requisito se fija con una carga de fondo moderada: un hilo copiando 256 MiB en bucle, que compite por el ancho de banda de memoria como el uso normal del equipo. Todas las cifras de esta sección salen de [`docs/BASELINE.md`](docs/BASELINE.md): §10 para el equipo de referencia y §11 para las máquinas de la CI.
+«Tiempo real» significa que el motor genera el audio más rápido de lo que dura: un RTF menor que 1 en todas las frases del corpus de evaluación (ver [Rendimiento medido](#rendimiento-medido)), así que el *streaming* no se corta una vez que el cliente ha acumulado un búfer inicial. El requisito se fija con una carga de fondo moderada: un hilo copiando 256 MiB en bucle, que compite por el ancho de banda de memoria como el uso normal del equipo. Todas las cifras de esta sección salen de [`docs/BASELINE.md`](docs/BASELINE.md): §10 para el equipo de referencia y §11 para las máquinas de la CI.
 
 | Plataforma | CPU | Núcleos físicos | RAM | Disco | Verificación |
 |---|---|---|---|---|---|
@@ -75,18 +75,22 @@ El requisito de núcleos está verificado en el equipo de referencia (Windows) y
 
 ### Rendimiento medido
 
-**Equipo de referencia** (Windows x86_64, AMD Ryzen 7 5825U de 8 núcleos; las filas de 6 y 4 núcleos son el mismo equipo limitado por afinidad). La cifra es el RTF del texto más exigente (la mediana de la frase corta en español), con ✅ si todo el corpus va en tiempo real:
+Las cifras de esta sección son **RTF** (*real-time factor*, factor de tiempo real): el tiempo que tarda el motor en sintetizar un texto dividido entre la duración del audio que entrega. Un RTF de 0,5 significa que 10 s de audio se generan en 5 s; por debajo de 1 hay tiempo real, y cuanto menor, mejor. El tiempo no incluye la carga del modelo, que ocurre una sola vez al arrancar.
 
-| Núcleos (`-j`) | Sin carga | 1 hilo de carga | 2 hilos de carga |
+Cada configuración se mide con el corpus de evaluación (seis frases: corta, intermedia y larga, en español y en inglés), repitiendo cada frase varias veces y tomando la mediana de cada una. La celda muestra la mayor de esas medianas, es decir, el RTF de la frase más exigente, que en estas mediciones casi siempre es la corta en español. ✅ indica que las seis frases van en tiempo real y ❌ que al menos una no.
+
+**Equipo de referencia**: Windows x86_64 con un AMD Ryzen 7 5825U de 8 núcleos. Las filas de 6 y 4 núcleos son el mismo equipo limitado por afinidad. Cada frase se pide 5 veces al servidor ya arrancado (`--serve`), como WAV completo (`POST /v1/tts`) y en *streaming* (`POST /v1/tts/stream`). El tiempo lo mide el cliente HTTP, desde que envía la petición hasta que recibe la última muestra. Las columnas de carga corresponden a 1 o 2 hilos que copian 256 MiB en bucle mientras se mide:
+
+| Núcleos (`-j`) | RTF sin carga | RTF con 1 hilo de carga | RTF con 2 hilos de carga |
 |---|---|---|---|
 | 8 (`-j 4`, por defecto) | 0,634 ✅ | 0,891 ✅ | 1,232 ❌ |
 | 6 (`-j 4`) | 0,683 ✅ | 0,985 ✅ (al límite) | 1,363 ❌ |
 | 4 (`-j 4`) | 0,843 ✅ | 1,241 ❌ | 1,720 ❌ |
 | 4 (`-j 2`) | 0,879 ✅ | 1,403 ❌ | 1,869 ❌ |
 
-**Máquinas virtuales de CircleCI**, con el corpus completo y 3 rondas. La cifra es el RTF del texto más exigente (la mayor de las medianas); cada fila dice si esa máquina concreta va en tiempo real, y no es comparable con el equipo de referencia:
+**Máquinas virtuales de CircleCI**: cada frase se sintetiza 3 veces con la CLI (`qwen_tts -o`), sin carga y con 1 hilo de carga. Aquí el tiempo lo mide el propio motor, desde que empieza la síntesis hasta que termina de entregar el audio (la línea `Audio:` del log). Cada fila dice si esa máquina concreta va en tiempo real. Estas cifras no son comparables con las del equipo de referencia, porque cambian la máquina y el punto de medida:
 
-| Máquina | Núcleos | Sin carga | 1 hilo de carga |
+| Máquina | Núcleos | RTF sin carga | RTF con 1 hilo de carga |
 |---|---|---|---|
 | macOS ARM64, Apple M4 Pro | 6 | 0,24 ✅ | 0,26 ✅ |
 | Linux x86_64, Xeon | 4 vCPU | 1,18 ❌ | 1,38 ❌ |
