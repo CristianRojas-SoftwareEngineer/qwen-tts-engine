@@ -107,15 +107,29 @@ commands:
             - ~/openblas
 
   install_rust_unix:
+    description: Instala Rust con caché de ~/.cargo (clave por sistema y versión del toolchain fijada en rust-toolchain.toml)
+    parameters:
+      cache_key:
+        type: string
+        description: Clave de la caché de ~/.cargo (una por sistema y por versión del toolchain).
     steps:
+      - restore_cache:
+          keys:
+            - << parameters.cache_key >>
       - run:
           name: Instalar Rust (versión de rust-toolchain.toml)
           command: |
-            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            if [ ! -x "$HOME/.cargo/bin/rustc" ]; then
+              curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            fi
             echo 'source "$HOME/.cargo/env"' >> "$BASH_ENV"
             source "$HOME/.cargo/env"
             rustup toolchain install
             rustc -V
+      - save_cache:
+          key: << parameters.cache_key >>
+          paths:
+            - ~/.cargo
 
   test_unix:
     steps:
@@ -223,16 +237,25 @@ commands:
           steps:
             - check_release_tag:
                 shell: bash.exe
+      - restore_cache:
+          keys:
+            - msys2-ucrt64-20260927.0.0-v1
       - run:
           name: Instalar MSYS2 UCRT64 (gcc, make, binutils)
           command: |
             $ErrorActionPreference = "Stop"
             # Versión fijada: la 20261120 de Chocolatey no inicializa el llavero de pacman y, ya
             # inicializado a mano, pacman se cuelga en sus hooks finales.
-            choco install msys2 --version 20260927.0.0 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            & C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --needed --noconfirm --disable-download-timeout mingw-w64-ucrt-x86_64-gcc make mingw-w64-ucrt-x86_64-binutils"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path C:\msys64\usr\bin\bash.exe)) {
+              choco install msys2 --version 20260927.0.0 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              & C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --needed --noconfirm --disable-download-timeout mingw-w64-ucrt-x86_64-gcc make mingw-w64-ucrt-x86_64-binutils"
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+      - save_cache:
+          key: msys2-ucrt64-20260927.0.0-v1
+          paths:
+            - C:\msys64
       - restore_cache:
           keys:
             - openblas-0.3.34-dynarch-core2-windows-v1
@@ -248,15 +271,25 @@ commands:
           key: openblas-0.3.34-dynarch-core2-windows-v1
           paths:
             - C:\openblas
+      - restore_cache:
+          keys:
+            - rust-1.96.0-windows-v1
       - run:
           name: Instalar Rust (versión de rust-toolchain.toml, x86_64-pc-windows-gnu)
           command: |
             $ErrorActionPreference = "Stop"
-            Invoke-WebRequest -Uri https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe -OutFile rustup-init.exe
-            .\rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-gnu --default-toolchain none
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path "$env:USERPROFILE\.cargo\bin\rustc.exe")) {
+              Invoke-WebRequest -Uri https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe -OutFile rustup-init.exe
+              .\rustup-init.exe -y --profile minimal --default-host x86_64-pc-windows-gnu --default-toolchain none
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
             & "$env:USERPROFILE\.cargo\bin\rustup.exe" toolchain install
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "$env:USERPROFILE\.cargo\bin\rustc.exe" -V
+      - save_cache:
+          key: rust-1.96.0-windows-v1
+          paths:
+            - C:\Users\circleci\.cargo
       - download_model:
           shell: bash.exe
           cache_key: base-model-v1-windows
@@ -358,7 +391,8 @@ jobs:
       - checkout
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - run:
           name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
           command: bash scripts/ci-check-licenses.sh
@@ -376,7 +410,8 @@ jobs:
       - checkout
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - download_model:
           cache_key: base-model-v1-linux
       - test_unix
@@ -390,7 +425,8 @@ jobs:
     # Sin build_own_openblas: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-macos-v1
       - download_model:
           cache_key: base-model-v1-macos
       - test_unix
@@ -413,7 +449,8 @@ jobs:
       - checkout
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - download_model:
           cache_key: base-model-v1-linux
       - build_and_measure_unix
@@ -426,7 +463,8 @@ jobs:
       - checkout
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - download_model:
           cache_key: base-model-v1-linux
       - build_and_measure_unix
@@ -437,7 +475,8 @@ jobs:
     resource_class: m4pro.medium
     steps:
       - checkout
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-macos-v1
       - download_model:
           cache_key: base-model-v1-macos
       - build_and_measure_unix
@@ -468,7 +507,8 @@ jobs:
       - checkout
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - download_model:
           cache_key: base-model-v1-linux
       - compare_kernels_unix
@@ -479,7 +519,8 @@ jobs:
     resource_class: m4pro.medium
     steps:
       - checkout
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-macos-v1
       - download_model:
           cache_key: base-model-v1-macos
       - compare_kernels_unix
@@ -513,7 +554,8 @@ jobs:
       - check_release_tag
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-core2-manylinux-x64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -532,7 +574,8 @@ jobs:
       - check_release_tag
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-armv8-manylinux-arm64-v1
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-linux-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -548,7 +591,8 @@ jobs:
     steps:
       - checkout
       - check_release_tag
-      - install_rust_unix
+      - install_rust_unix:
+          cache_key: rust-1.96.0-macos-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
