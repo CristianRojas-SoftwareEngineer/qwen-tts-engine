@@ -52,7 +52,7 @@ Los temporales de las pruebas caen en `target/` (lo fija `.cargo/config.toml`) y
 Tras compilar `qwen_tts`, verifica el runtime según [`INTERFACE_CONTRACT.md`](INTERFACE_CONTRACT.md) y [`NUMERIC_CONTRACT.md`](NUMERIC_CONTRACT.md):
 
 - **Capacidades y kernels**: `qwen_tts --caps`, `qwen_tts --self-test` (`0` fallos).
-- **Carga sintética para medir RTF**: [`scripts/SyntheticLoad.ps1`](../scripts/SyntheticLoad.ps1) crea 0–8 procesos `pwsh` que copian 256 MiB en bucle (`-Action Start -Threads 1 -ChunkMB 256 -Tag rtf`), los inspecciona con `Status` y los detiene con `Stop -Handle $load` en un `finally`. Es una herramienta de medición, no parte del binario.
+- **Carga sintética para medir RTF**: [`scripts/SyntheticLoad.ps1`](../scripts/SyntheticLoad.ps1) crea 0–8 procesos de PowerShell que copian 256 MiB en bucle (`-Action Start -Threads 1 -ChunkMB 256 -Tag rtf`), los inspecciona con `Status` y los detiene con `Stop -Handle $load` en un `finally`. Es una herramienta de medición, no parte del binario.
 
 ---
 

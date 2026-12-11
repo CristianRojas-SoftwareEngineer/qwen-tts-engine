@@ -5,8 +5,8 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # Funciones compartidas por los scripts de medición de CI (se cargan con `source`).
 
-# Corpus de evaluación del baseline (BASELINE.md §4): identificador, idioma y texto. Las frases
-# corta y larga de cada idioma son las de la tabla de audio de referencia del contrato numérico.
+# Corpus de evaluación: una frase corta, una intermedia y una larga por idioma, con su
+# identificador, idioma y texto. Son las seis frases cuyo audio tiene hash de referencia.
 CORPUS_IDS="en-corta en-intermedia en-larga es-corta es-intermedia es-larga"
 
 corpus_lang() {

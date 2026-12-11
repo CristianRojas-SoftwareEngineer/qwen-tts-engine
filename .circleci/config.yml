@@ -7,14 +7,14 @@
 # Linux (x86_64 y ARM64) y Windows enlazan el OpenBLAS propio 0.3.34 (scripts/build-openblas.sh,
 # en caché): el de Ubuntu 22.04 solo trae el kernel genérico ARMV8.
 #
-# Pruebas (en cada push, salvo en las ejecuciones manuales de medición): clippy -D warnings,
+# Pruebas (en cada push, salvo en las ejecuciones manuales): clippy -D warnings,
 # cargo test --workspace --release (con el modelo Base restaurado de la caché) y --self-test.
 #
 # Medición (solo a mano, para no gastar créditos en cada push). Parámetros (booleanos):
 #   measure       Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64: --caps, --self-test,
 #                 puerta de determinismo y el corpus completo sin carga y con carga, 3 rondas
 #                 alternadas (scripts/ci-measure-rtf.sh).
-#   kernels       Los tres sistemas: QWEN_KERNELS=auto frente a QWEN_KERNELS=scalar, intercalados
+#   kernels       Linux ARM64, macOS ARM64 y Windows x86_64: QWEN_KERNELS=auto frente a QWEN_KERNELS=scalar, intercalados
 #                 (scripts/ci-compare-kernels.sh).
 # Lanzamiento: POST https://circleci.com/api/v2/project/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/pipeline
 #   {"branch": "main", "parameters": {"measure": true}}
@@ -38,11 +38,11 @@ parameters:
   measure:
     type: boolean
     default: false
-    description: Ejecuta la medición en Linux ARM64, macOS ARM64 y Windows x86_64.
+    description: Ejecuta la medición en Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64.
   kernels:
     type: boolean
     default: false
-    description: Compara QWEN_KERNELS=auto con QWEN_KERNELS=scalar en los tres sistemas.
+    description: Compara QWEN_KERNELS=auto con QWEN_KERNELS=scalar en Linux ARM64, macOS ARM64 y Windows x86_64.
   release_dry_run:
     type: boolean
     default: false

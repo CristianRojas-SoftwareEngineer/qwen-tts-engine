@@ -22,14 +22,14 @@ fn run_app(mut cfg: CliArgs) -> Result<i32, String> {
     if cfg.stdout_pcm {
         cfg.silent = true;
     }
-    let physical_cores = affinity::pin_one_thread_per_core(cfg.silent);
+    let cores = affinity::pin_one_thread_per_core(cfg.silent);
 
     match &cfg.mode {
         CliMode::Caps => Ok(diag::caps(&cfg)),
         CliMode::SelfTest => Ok(diag::self_test(&cfg)),
         CliMode::ListVoices(dir) => Ok(voice_cmd::list_voices(dir)),
         CliMode::CreateVoice | CliMode::Serve(_) | CliMode::Synthesize | CliMode::NoJob => {
-            run_with_model(cfg, physical_cores)
+            run_with_model(cfg, cores)
         }
     }
 }

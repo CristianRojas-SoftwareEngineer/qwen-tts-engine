@@ -49,7 +49,7 @@ Definiciones de tiempo: **pared** es el tiempo de la petición completa en el se
 
 ## 4. Corpus de evaluación
 
-Seis textos cerrados: una síntesis corta, una intermedia y una larga por idioma. La corta y la larga de cada idioma son las frases de la tabla «Audio de referencia (x86-64)» del contrato numérico, cuyo hash publicado actúa como ancla de no-regresión; las dos intermedias entran también en esa tabla. El identificador expresa solo idioma y longitud.
+Seis textos cerrados: una síntesis corta, una intermedia y una larga por idioma. Son las seis frases de la tabla «Audio de referencia (x86-64)» del contrato numérico, cuyo hash publicado actúa como ancla de no-regresión. El identificador expresa solo idioma y longitud.
 
 | ID | Idioma | Texto |
 |---|---|---|
@@ -60,7 +60,7 @@ Seis textos cerrados: una síntesis corta, una intermedia y una larga por idioma
 | `es-intermedia` | Spanish | En esta síntesis intermedia medimos el ritmo de la voz, la claridad de las pausas y la estabilidad del tono durante la locución. |
 | `es-larga` | Spanish | En esta prueba de síntesis larga medimos el ancho de banda de memoria sostenido, la latencia del Talker, el rendimiento del Code Predictor y la estabilidad del decodificador de voz en streaming durante varios segundos de generación continua. |
 
-Los seis literales son los publicados en esta tabla; los de la corta y la larga coinciden con los de la tabla de referencia del contrato numérico. Las repeticiones de velocidad cubren los seis textos en ambos modos; la calidad se mide una vez por texto gracias al determinismo.
+Los seis literales son los de esta tabla, los mismos que los de la tabla de referencia del contrato numérico y los de `scripts/ci-common.sh`. Las repeticiones de velocidad cubren los seis textos en ambos modos; la calidad se mide una vez por texto gracias al determinismo.
 
 ## 5. Catálogo de métricas programáticas
 

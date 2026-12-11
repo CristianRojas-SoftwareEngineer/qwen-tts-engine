@@ -42,8 +42,9 @@ fn spawn_stdin_watcher() -> Result<(), String> {
 }
 
 /// Modos con modelo: crear voz, servidor y una síntesis. Valida, carga el modelo, resuelve la
-/// voz y delega en el modo.
-pub fn run_with_model(cfg: CliArgs, physical_cores: usize) -> Result<i32, String> {
+/// voz y delega en el modo. `cores` son los núcleos que cuenta la afinidad: en Windows, los
+/// físicos que permite; fuera de Windows, los hilos lógicos.
+pub fn run_with_model(cfg: CliArgs, cores: usize) -> Result<i32, String> {
     let model_dir_str = cfg
         .model_dir
         .clone()
@@ -78,7 +79,7 @@ pub fn run_with_model(cfg: CliArgs, physical_cores: usize) -> Result<i32, String
         eprintln!("Salida: {}", cfg.output);
     }
 
-    let runtime = ComputeRuntime::for_cores(cfg.threads, physical_cores);
+    let runtime = ComputeRuntime::for_cores(cfg.threads, cores);
     let model = Model06B::load(Path::new(&model_dir_str), &runtime, cfg.silent)
         .map_err(|e| e.to_string())?;
 
