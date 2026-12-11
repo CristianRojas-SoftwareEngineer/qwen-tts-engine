@@ -27,7 +27,7 @@ Motor de inferencia TTS autónomo en CPU escrito en Rust estable para Qwen3-TTS 
 
 ## Alcance y capacidades
 
-- **Síntesis local en CPU**: ejecuta **Qwen3-TTS `0.6B`** con cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`; ver [requisitos mínimos](#requisitos-mínimos-recomendados-síntesis-en-tiempo-real)) y *streaming* progresivo.
+- **Síntesis local en CPU**: ejecuta **Qwen3-TTS `0.6B`** con cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`; ver [requisitos mínimos](#requisitos-para-sintetizar-en-tiempo-real)) y *streaming* progresivo.
 - **Una sola forma de voz: la clonada**: el motor trae incorporada la voz `default` y cualquier otra la creas clonándola desde un audio de referencia (x-vector `ECAPA-TDNN`, que fija el timbre). Las voces se guardan como perfiles `.qvoice` v7 de 4116 bytes. Además: marcado en línea (pausas y muletillas como `[hmm]`).
 - **Tres interfaces de integración**:
   - **CLI (`qwen_tts`)**: síntesis directa a WAV, PCM crudo por `stdout` y creación de voces.
@@ -60,33 +60,61 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 
 ## Requisitos de entorno
 
-### Requisitos mínimos recomendados (síntesis en tiempo real)
+### Requisitos para sintetizar en tiempo real
 
-«Tiempo real» significa RTF < 1, es decir, generar el audio más rápido de lo que dura, para que el *streaming* no se corte. Las cifras vigentes por plataforma, modo y carga están en [`BASELINE.md`](docs/BASELINE.md) (§8); con una carga de fondo moderada (1 hilo copiando 256 MiB en bucle) el margen se estrecha hasta desaparecer.
+«Tiempo real» significa que el motor genera el audio más rápido de lo que dura (RTF < 1, la mediana en todos los textos del corpus de evaluación), así que el *streaming* no se corta una vez que el cliente ha acumulado un búfer inicial. El requisito se fija con una carga de fondo moderada: un hilo copiando 256 MiB en bucle, que compite por el ancho de banda de memoria como lo hace el uso normal del equipo. Todas las cifras de esta sección salen de [`docs/BASELINE.md`](docs/BASELINE.md) (§10 para el equipo de referencia y §11 para las plataformas de la CI).
 
 | Plataforma | CPU | Núcleos físicos | RAM | Disco | Estado |
 |---|---|---|---|---|---|
-| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** | 8 GB, doble canal | ~2,5 GB (el modelo) | ✅ Verificado en el equipo de referencia (AMD Ryzen 7 5825U, 8 núcleos), v1.6.0 (baseline vigente): frase larga en español con la voz `default`, RTF 0,49 sin carga en Buffer y en stream (ver [`BASELINE.md`](docs/BASELINE.md) §8). En CircleCI, con 4 núcleos (`large`), no hay tiempo real: RTF 1,04–1,17 en la frase larga en inglés |
-| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | **8** | 8 GB, doble canal | ~2,5 GB | ⚠️ Misma ruta de kernels AVX2 que Windows; requisitos esperados iguales. La CI lo compila y lo prueba, pero no mide su rendimiento. Sin afinidad de hilos: el motor cuenta los hilos lógicos; con SMT y `-j` entre los núcleos físicos y los hilos lógicos, los hilos esperan girando |
-| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | — | 8 GB | ~2,5 GB | ✅ Sin carga en un Apple M4 Pro virtual de 6 núcleos (CircleCI `m4pro.medium`), con todos los kernels en NEON: RTF 0,25–0,26 en la frase larga en inglés y 0,26–0,32 en la corta. Sin medir con carga ni en otros Mac, así que no hay mínimo de núcleos verificado. |
-| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | más de 4 (sin verificar) | 8 GB | ~2,5 GB | ❌ Sin tiempo real con 4 vCPU: RTF 1,50–1,57 en un Arm Neoverse N1 de 4 vCPU (CircleCI Docker `arm.large`). Con 4 núcleos, el productor (Talker y Code Predictor, 108–109 ms por frame de 80 ms) y el decoder se reparten las mismas CPU. No se ha podido medir con 8 vCPU: CircleCI no ofrece a este proyecto máquinas ARM más grandes. |
+| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** (6, al límite) | 8 GB, doble canal | ~2,5 GB (el modelo) | ✅ Medido en el equipo de referencia, con y sin carga |
+| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | **8** | 8 GB, doble canal | ~2,5 GB | ⚠️ Misma ruta de kernels AVX2 que Windows; la CI lo compila y lo prueba, pero no mide su rendimiento. Sin afinidad de hilos: el motor cuenta los hilos lógicos; con SMT y `-j` entre los núcleos físicos y los hilos lógicos, los hilos esperan girando |
+| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | — (sin verificar) | 8 GB | ~2,5 GB | ✅ Tiempo real sin carga en un Apple M4 Pro virtual de 6 núcleos; sin medir con carga ni en otros Mac |
+| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | más de 4 (sin verificar) | 8 GB | ~2,5 GB | ❌ Sin tiempo real con 4 vCPU (Neoverse N1); no se ha podido medir con más núcleos |
 
-Notas sobre estos requisitos:
-- **De dónde salen las cifras.** Windows x86_64 se midió en el equipo de referencia, con y sin carga (1 hilo copiando 256 MiB en bucle); macOS, Linux ARM64 y el Windows de 4 núcleos, en máquinas virtuales de CircleCI, solo sin carga, con la voz `default` en inglés (frase corta y larga), así que no son comparables entre sí ni con el equipo de referencia. Las mediciones del baseline vigente están en [`BASELINE.md`](docs/BASELINE.md) §8; las optimizaciones que las sostienen, en [ADR-003](docs/adr/003-cpu-inference-optimizations.md).
-- **Núcleos físicos, no hilos.** El motor se fija a un hilo lógico por núcleo físico (Windows). Con menos de 8 núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU. Mediciones en el mismo equipo, limitado por afinidad (servidor persistente, frase larga en español, `-j 4`, mediana de 3 corridas):
-  - **6 núcleos:** RTF 0,74 sin carga y 1,09 con carga.
-  - **4 núcleos:** RTF 0,69 sin carga y 1,02 con carga.
-- **Sin AVX2**, el motor usa la ruta escalar y va unas 5 veces más lento (RTF 2,47 en la frase larga en español en el equipo de referencia).
-- **Memoria.** El proceso llega a ~1 353 MiB de memoria comprometida privada en el pico (CLI, frase larga); el *working set* llega a ~2 362 MiB porque incluye los pesos del modelo mapeados desde el disco. El motor está limitado por el ancho de banda de memoria, por eso se recomienda doble canal.
-- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` (RTF 0,67 sin carga y 0,98–1,00 con carga, en el límite del tiempo real).
+### Rendimiento medido
+
+**Equipo de referencia** (Windows x86_64, AMD Ryzen 7 5825U de 8 núcleos, limitado por afinidad a 6 o 4 núcleos para las filas inferiores). La cifra es el RTF del texto más exigente (la mediana de la frase corta en español), con ✅ si todo el corpus va en tiempo real:
+
+| Núcleos (`-j`) | Sin carga | 1 hilo de carga | 2 hilos de carga |
+|---|---|---|---|
+| 8 (`-j 4`, por defecto) | 0,634 ✅ | 0,891 ✅ | 1,232 ❌ |
+| 6 (`-j 4`) | 0,683 ✅ | 0,985 ✅ (al límite) | 1,363 ❌ |
+| 4 (`-j 4`) | 0,843 ✅ | 1,241 ❌ | 1,720 ❌ |
+| 4 (`-j 2`) | 0,879 ✅ | 1,403 ❌ | 1,869 ❌ |
+
+**Máquinas virtuales de CircleCI**, sin carga y con frases en inglés; no son comparables con el equipo de referencia:
+
+| Plataforma | RTF (frase larga / corta) | Tiempo real |
+|---|---|---|
+| macOS ARM64 (Apple M4 Pro, 6 núcleos) | 0,18–0,19 / 0,21 | ✅ |
+| Linux ARM64 (Neoverse N1, 4 vCPU) | 1,16–1,17 / 1,25–1,27 | ❌ |
+| Windows x86_64 (4 núcleos) | 0,94–0,99 / 1,04–1,08 | Al límite: la frase larga sí, la corta no |
+
+Notas sobre estas cifras:
+- **Búfer inicial.** En tiempo real, el cliente de *streaming* puede reproducir sin cortes tras esperar como mucho unos 0,8 s sin carga con 8 o 6 núcleos (unos 1,2 s con 4); un cliente que reproduce cada envío nada más llegar nota cortes en cuanto el equipo va justo.
+- **Núcleos físicos, no hilos.** En Windows el motor se fija a un hilo lógico por núcleo físico dentro de su afinidad. Con menos núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU.
+- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 8 núcleos, `-j 4` rinde mejor que `-j 6`. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` sin carga y con un hilo de carga en la mayoría de textos, aunque el texto más exigente va algo peor; con carga ninguno de los dos llega a tiempo real.
+- **Sin AVX2**, el motor usa la ruta escalar, mucho más lenta, que no llega a tiempo real ni en el equipo de referencia.
+- **Memoria.** Pico de memoria comprometida privada de 1 340 MiB y pico de *working set* de 2 351 MiB (CLI, frase larga), que incluye los pesos del modelo mapeados desde el disco. El motor está limitado por el ancho de banda de memoria, por eso se recomienda doble canal.
 
 ### Dependencias por plataforma (BLAS nativo)
 
 | Plataforma | Toolchain y bibliotecas | Notas |
 |---|---|---|
-| **Windows (`x86_64-pc-windows-gnu`)** | Rust con host `x86_64-pc-windows-gnu` solo para este repositorio: en su carpeta, `rustup toolchain install 1.96.0-x86_64-pc-windows-gnu --component clippy --target x86_64-pc-windows-gnu` y `rustup override set 1.96.0-x86_64-pc-windows-gnu`, con la versión de `channel` en `rust-toolchain.toml` (al cambiarla, repite los dos comandos con la nueva). El override no cambia el host por defecto de la máquina, así que no afecta a otros proyectos Rust que usen MSVC, y no hace falta Visual Studio. Además: MSYS2 UCRT64 (`mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-binutils`) en `PATH` (`C:\msys64\ucrt64\bin`) o su `gcc` fijado como enlazador en la configuración de Cargo de usuario (abajo), y el OpenBLAS propio (abajo) | El motor enlaza un OpenBLAS 0.3.34 propio, estático y sin OpenMP ni Fortran: `OPENBLAS_LIB_DIR` es obligatoria (`C:/openblas/lib`). |
-| **Linux** | Rust estable + OpenBLAS propio | El motor enlaza siempre un OpenBLAS propio: `scripts/build-openblas.sh "$HOME/openblas"` (OpenBLAS 0.3.34 estático, solo BLAS, `DYNAMIC_ARCH`: elige el kernel de cada CPU al arrancar; ~4–6 min en 4 vCPU ARM) y `OPENBLAS_LIB_DIR="$HOME/openblas/lib" cargo build --release -p qwen-app`; `OPENBLAS_LIB_DIR` es obligatoria. El de la distribución puede traer solo el kernel genérico: Ubuntu 22.04 en ARM64 usa `armv8`. `qwen_tts --caps` muestra el kernel en la línea `BLAS (prefill)`. |
+| **Windows (`x86_64-pc-windows-gnu`)** | Rust con host `x86_64-pc-windows-gnu` (ver abajo), MSYS2 UCRT64 (`mingw-w64-ucrt-x86_64-gcc`, `make`, `mingw-w64-ucrt-x86_64-binutils`) y el OpenBLAS propio | El motor enlaza un OpenBLAS 0.3.34 propio, estático y sin OpenMP ni Fortran: `OPENBLAS_LIB_DIR` es obligatoria (`C:/openblas/lib`). |
+| **Linux** | Rust estable + OpenBLAS propio | El motor enlaza siempre un OpenBLAS propio: `scripts/build-openblas.sh "$HOME/openblas"` (OpenBLAS 0.3.34 estático, solo BLAS, `DYNAMIC_ARCH`: elige el kernel de cada CPU al arrancar) y `OPENBLAS_LIB_DIR="$HOME/openblas/lib" cargo build --release -p qwen-app`; `OPENBLAS_LIB_DIR` es obligatoria. El de la distribución puede traer solo el kernel genérico: Ubuntu 22.04 en ARM64 usa `armv8`. `qwen_tts --caps` muestra el kernel en la línea `BLAS (prefill)`. |
 | **macOS** | Rust estable + Xcode Command Line Tools | Enlaza con el framework del sistema `Accelerate`. |
+
+#### Toolchain de Rust en Windows
+
+El repositorio se compila con el host `x86_64-pc-windows-gnu`, fijado solo para esta carpeta. En la carpeta del repositorio:
+
+```powershell
+rustup toolchain install 1.96.0-x86_64-pc-windows-gnu --component clippy --target x86_64-pc-windows-gnu
+rustup override set 1.96.0-x86_64-pc-windows-gnu
+```
+
+La versión es la de `channel` en `rust-toolchain.toml`; al cambiarla, repite los dos comandos con la nueva. El override no cambia el host por defecto de la máquina, así que no afecta a otros proyectos Rust que usen MSVC, y no hace falta Visual Studio. El `gcc` de MSYS2 UCRT64 debe estar en el `PATH` (`C:\msys64\ucrt64\bin`) o fijado como enlazador en la configuración de Cargo de usuario (ver [Uso rápido](#uso-rápido)).
 
 ---
 
@@ -108,7 +136,7 @@ huggingface-cli download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir models/qwen3-
 
 #### Windows (MSYS2 UCRT64)
 
-Antes de la primera compilación, compila una vez el OpenBLAS propio en `C:/openblas` (unos 30 minutos con 8 núcleos):
+Antes de la primera compilación, compila una vez el OpenBLAS propio en `C:/openblas`:
 
 ```powershell
 $env:MSYSTEM = "UCRT64"; $env:CHERE_INVOKING = "1"
