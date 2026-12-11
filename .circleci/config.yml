@@ -133,6 +133,40 @@ commands:
             ./target/release/qwen_tts --caps
             ./target/release/qwen_tts --self-test
 
+  # Equivalente en Windows del entorno que en unix persiste $BASH_ENV entre pasos:
+  # cada paso `run` arranca un proceso nuevo, asi que el prologo MSYS2/OpenBLAS
+  # va dentro del mismo script de cada paso, como primera linea del comando.
+  # (Sin anchor: el prologo se repite como texto dentro de cada comando.)
+
+  # Mismo contenido y mismos nombres de paso que test_unix, con el prologo de
+  # entorno al frente de cada comando y el target explicito.
+  test_windows:
+    steps:
+      - run:
+          name: clippy (-D warnings)
+          shell: bash.exe
+          command: |
+            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
+      - run:
+          name: cargo test --workspace --release
+          shell: bash.exe
+          no_output_timeout: 20m
+          command: |
+            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            cargo test --workspace --release --target x86_64-pc-windows-gnu
+      - run:
+          name: --caps y --self-test
+          shell: bash.exe
+          command: |
+            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
+            target/x86_64-pc-windows-gnu/release/qwen_tts.exe --caps
+            target/x86_64-pc-windows-gnu/release/qwen_tts.exe --self-test
+
   build_and_measure_unix:
     steps:
       - run:
@@ -353,6 +387,7 @@ jobs:
     resource_class: m4pro.medium
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
+    # Sin build_own_openblas: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
       - install_rust_unix
@@ -368,18 +403,7 @@ jobs:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
       - prepare_windows
-      - run:
-          name: clippy, cargo test y --self-test (x86_64-pc-windows-gnu)
-          shell: bash.exe
-          no_output_timeout: 20m
-          command: |
-            set -euo pipefail
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
-            cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
-            cargo test --workspace --release --target x86_64-pc-windows-gnu
-            target/x86_64-pc-windows-gnu/release/qwen_tts.exe --caps
-            target/x86_64-pc-windows-gnu/release/qwen_tts.exe --self-test
+      - test_windows
 
   measure-linux-x64:
     docker:
