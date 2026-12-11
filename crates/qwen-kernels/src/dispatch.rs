@@ -1314,9 +1314,9 @@ impl ComputeRuntime {
         Self::build(threads, None)
     }
 
-    /// Como `new`, para una síntesis a la vez en una máquina con `cores` núcleos físicos: los pools
-    /// del productor y del decoder esperan sin girar si los hilos del productor ya ocupan
-    /// todos los núcleos (`spin_budget_for`).
+    /// Como `new`, para una síntesis a la vez en una máquina con `cores` núcleos: los pools del
+    /// productor y del decoder esperan sin girar si los hilos que giran a la vez no caben en los
+    /// núcleos (`spin_budget_for`).
     pub fn for_cores(threads: Option<usize>, cores: usize) -> Self {
         Self::build(threads, Some(cores))
     }

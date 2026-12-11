@@ -409,9 +409,25 @@ fn test_spin_budget_for_cores() {
 
     assert_eq!(spin_budget_for(4, 4), 0, "los hilos llenan los núcleos");
     assert_eq!(spin_budget_for(4, 2), 0);
-    assert_eq!(spin_budget_for(4, 6), DEFAULT_SPIN_BUDGET);
-    assert_eq!(spin_budget_for(4, 8), DEFAULT_SPIN_BUDGET);
-    assert_eq!(spin_budget_for(1, 0), 0, "cero núcleos cuenta como uno");
+    assert_eq!(spin_budget_for(1, 0), 0, "cero núcleos: nada cabe");
+    if cfg!(target_os = "windows") {
+        // Giran los dos pools a la vez: 2·threads hilos.
+        assert_eq!(
+            spin_budget_for(4, 8),
+            DEFAULT_SPIN_BUDGET,
+            "8 hilos caben en 8"
+        );
+        assert_eq!(spin_budget_for(4, 6), 0, "8 hilos no caben en 6");
+        assert_eq!(
+            spin_budget_for(2, 4),
+            DEFAULT_SPIN_BUDGET,
+            "4 hilos caben en 4"
+        );
+        assert_eq!(spin_budget_for(6, 8), 0, "12 hilos no caben en 8");
+    } else {
+        assert_eq!(spin_budget_for(4, 6), DEFAULT_SPIN_BUDGET);
+        assert_eq!(spin_budget_for(4, 8), DEFAULT_SPIN_BUDGET);
+    }
 }
 
 #[test]

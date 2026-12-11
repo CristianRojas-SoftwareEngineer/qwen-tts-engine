@@ -76,7 +76,7 @@ AbortHandle  [Efímero por síntesis]      // Arc<AtomicBool> + poll opcional ac
    - `pool: ComputePool` — pool persistente para `Talker` y `CodePredictor` *(ver [ADR-002](adr/002-compute-runtime.md))*.
    - `sd_pool: ComputePool` — pool dedicado para `SpeechDecoder`, con tantos hilos como `-j`.
    - `blas: FfiBlas` — `sgemm` y `set_threads` *(ver [ADR-002](adr/002-compute-runtime.md))*.
-2. **`ComputePool`**: sincronización con contador atómico de chunks (`AtomicUsize`), presupuesto de *spin-wait* (`4096` iteraciones, o `0` si los hilos del productor ocupan todos los núcleos físicos: `spin_budget_for`) usando `std::hint::spin_loop()`, `Condvar` de respaldo y llamada única a `ftz_on()` al iniciar cada hilo trabajador.
+2. **`ComputePool`**: sincronización con contador atómico de chunks (`AtomicUsize`), presupuesto de *spin-wait* (`4096` iteraciones, o `0` si los hilos que giran a la vez no caben en los núcleos: `spin_budget_for`) usando `std::hint::spin_loop()`, `Condvar` de respaldo y llamada única a `ftz_on()` al iniciar cada hilo trabajador.
    Al cargar el modelo, reparte la cuantización de las 28 capas del Talker, las 5 del Code Predictor y sus 15 `lm_head` (`load_parallel`, en `model.rs`).
    Si una tarea entra en pánico en un hilo trabajador, `parallel` lo relanza en quien llama y el trabajador sigue vivo.
 3. **`FfiBlas`**: `OpenBLAS` en Linux y Windows, `Accelerate` en macOS. En Linux y Windows enlaza siempre el OpenBLAS propio (`scripts/build-openblas.sh`), estático y con `DYNAMIC_ARCH`, con `OPENBLAS_LIB_DIR` obligatoria.

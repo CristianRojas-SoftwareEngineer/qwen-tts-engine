@@ -26,21 +26,37 @@ pub fn default_num_threads() -> usize {
         .max(1)
 }
 
-/// Presupuesto de spin-wait para `threads` hilos de cálculo en `cores` núcleos físicos: `0`
-/// (espera directa en `Condvar`) si esos hilos ya ocupan todos los núcleos y
-/// `DEFAULT_SPIN_BUDGET` si no.
+/// Presupuesto de spin-wait para una síntesis con `threads` hilos de cálculo por pool en `cores`
+/// núcleos: `DEFAULT_SPIN_BUDGET` si los hilos que pueden girar a la vez caben en los núcleos y
+/// `0` (espera directa en `Condvar`) si no. Cuando no caben, los hilos que esperan girando quitan
+/// CPU a los que calculan.
 ///
-/// Con los núcleos llenos, los hilos que esperan girando quitan CPU a los que calculan. Medido
-/// con `-j 4` (productor y decoder, 4 hilos cada uno), A/B intercalado:
-/// - **4 núcleos** (Linux ARM64 y Windows x86_64): sin spin-wait, RTF 1,61–1,69 → 1,54–1,62 y
-///   1,53–2,16 → 1,40–1,83; mismo audio.
-/// - **6 núcleos** (Apple M4 Pro): sin spin-wait, RTF 0,25 → 0,43; por eso solo se quita
-///   cuando los hilos llegan a los núcleos.
+/// - **Windows** (`cores` son los núcleos físicos que permite la afinidad): el pool del productor
+///   y el del decoder trabajan a la vez con `threads` hilos cada uno, así que giran `2·threads`.
+///   Medido en el equipo de referencia (Ryzen 7 5825U) con `-j 4`, corpus completo y A/B
+///   intercalado: con 8 núcleos (8 hilos caben) el spin baja el RTF de 0,547–0,691 a 0,508–0,660
+///   sin carga y de 0,797–1,009 a 0,729–0,927 con un hilo de carga; con 6 núcleos (no caben) lo
+///   sube de 0,562–0,697 a 0,719–0,883 y retrasa el inicio sin cortes en streaming de
+///   0,6–0,9 s a 1,5–6,0 s, porque el decoder se queda sin CPU durante la generación.
+/// - **Fuera de Windows** (`cores` son los hilos lógicos) se cuenta un pool: con 4 núcleos
+///   (Linux ARM64) quitar el spin baja el RTF de 1,61–1,69 a 1,54–1,62, y en un Apple M4 Pro
+///   de 6 núcleos lo sube de 0,25 a 0,43, así que solo se quita cuando `threads` llega a los
+///   núcleos.
 pub fn spin_budget_for(threads: usize, cores: usize) -> usize {
-    if threads >= cores.max(1) {
-        0
+    let spinning = if cfg!(target_os = "windows") {
+        2 * threads
     } else {
+        threads
+    };
+    let fits = if cfg!(target_os = "windows") {
+        spinning <= cores
+    } else {
+        spinning < cores
+    };
+    if fits {
         DEFAULT_SPIN_BUDGET
+    } else {
+        0
     }
 }
 
