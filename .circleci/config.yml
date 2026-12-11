@@ -11,8 +11,9 @@
 # cargo test --workspace --release (con el modelo Base restaurado de la caché) y --self-test.
 #
 # Medición (solo a mano, para no gastar créditos en cada push). Parámetros (booleanos):
-#   measure       Linux ARM64, macOS ARM64 y Windows x86_64: --caps, --self-test y 3 síntesis
-#                 de la frase corta y la larga (scripts/ci-measure-rtf.sh).
+#   measure       Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64: --caps, --self-test,
+#                 puerta de determinismo y el corpus completo sin carga y con carga, 3 rondas
+#                 alternadas (scripts/ci-measure-rtf.sh).
 #   kernels       Los tres sistemas: QWEN_KERNELS=auto frente a QWEN_KERNELS=scalar, intercalados
 #                 (scripts/ci-compare-kernels.sh).
 # Lanzamiento: POST https://circleci.com/api/v2/project/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/pipeline
@@ -137,8 +138,24 @@ commands:
             rustc --version
             cargo build --release -p qwen-app
       - run:
-          name: Medir (--caps, --self-test, síntesis corta y larga × 3)
-          no_output_timeout: 10m
+          name: PowerShell 7.4.6 (para la carga sintética, scripts/SyntheticLoad.ps1)
+          command: |
+            set -euo pipefail
+            case "$(uname -s)-$(uname -m)" in
+              Linux-x86_64) arch=linux-x64 ;;
+              Linux-aarch64) arch=linux-arm64 ;;
+              Darwin-arm64) arch=osx-arm64 ;;
+              *) echo "Plataforma sin PowerShell previsto: $(uname -sm)"; exit 1 ;;
+            esac
+            mkdir -p "$HOME/pwsh"
+            curl -fsSL --retry 3 "https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/powershell-7.4.6-$arch.tar.gz" | tar -xz -C "$HOME/pwsh"
+            chmod +x "$HOME/pwsh/pwsh"
+            echo 'export PATH="$HOME/pwsh:$PATH"' >> "$BASH_ENV"
+            echo 'export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1' >> "$BASH_ENV"
+            DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 "$HOME/pwsh/pwsh" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+      - run:
+          name: Medir (--caps, --self-test, corpus completo sin carga y con carga)
+          no_output_timeout: 20m
           command: bash scripts/ci-measure-rtf.sh 4 measurement
       - store_artifacts:
           path: measurement
@@ -357,6 +374,18 @@ jobs:
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --caps
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --self-test
 
+  measure-linux-x64:
+    docker:
+      - image: cimg/base:current
+    resource_class: large
+    steps:
+      - checkout
+      - build_own_openblas:
+          cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
+      - install_rust_unix
+      - download_model
+      - build_and_measure_unix
+
   measure-linux-arm64:
     docker:
       - image: cimg/base:current
@@ -388,9 +417,9 @@ jobs:
     steps:
       - prepare_windows
       - run:
-          name: Medir (--caps, --self-test, síntesis corta y larga × 3)
+          name: Medir (--caps, --self-test, corpus completo sin carga y con carga)
           shell: bash.exe
-          no_output_timeout: 10m
+          no_output_timeout: 20m
           command: |
             export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
             BIN=target/x86_64-pc-windows-gnu/release/qwen_tts.exe bash scripts/ci-measure-rtf.sh 4 measurement
@@ -646,6 +675,7 @@ workflows:
   measure:
     when: << pipeline.parameters.measure >>
     jobs:
+      - measure-linux-x64
       - measure-linux-arm64
       - measure-macos-arm64
       - measure-windows-x64
