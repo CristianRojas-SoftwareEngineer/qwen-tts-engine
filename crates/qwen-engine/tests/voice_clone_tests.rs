@@ -166,7 +166,7 @@ fn test_reference_audio_rejections() {
 
 /// Bits exactos (`f32::to_bits`) de los valores 0, 511 y 1023 de `assets/default_voice.xvec`.
 const DEFAULT_VOICE_BITS: [(usize, u32); 3] =
-    [(0, 0xba09b866), (511, 0xbe23fda2), (1023, 0x3d95c890)];
+    [(0, 0x3be8cdba), (511, 0xbe1e3df6), (1023, 0x3d99f92b)];
 
 #[test]
 fn test_default_voice_is_embedded() {
@@ -185,7 +185,7 @@ fn test_default_voice_is_embedded() {
         .map(|&v| (v as f64) * (v as f64))
         .sum::<f64>()
         .sqrt();
-    assert!((norm - 10.9427).abs() < 1e-3, "norma {norm}");
+    assert!((norm - 10.9431).abs() < 1e-3, "norma {norm}");
     for (idx, bits) in DEFAULT_VOICE_BITS {
         assert_eq!(emb[idx].to_bits(), bits, "valor {idx}");
     }
@@ -196,6 +196,40 @@ fn test_default_voice_is_embedded() {
         let b = &raw[idx * 4..idx * 4 + 4];
         assert_eq!(u32::from_le_bytes([b[0], b[1], b[2], b[3]]), bits);
     }
+}
+
+
+#[test]
+fn test_default_voice_regenerates_from_recording() {
+    // El x-vector embebido se reproduce clonando la grabación con el lector del motor.
+    if std::env::var("QWEN_TTS_CHECK_REFERENCE_AUDIO").as_deref() != Ok("1") {
+        eprintln!("Se omite test_default_voice_regenerates_from_recording (solo con QWEN_TTS_CHECK_REFERENCE_AUDIO=1)");
+        return;
+    }
+    let _serial = common::MODEL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root = repo_root();
+    let base_dir = root.join("models/qwen3-tts-0.6b-base");
+    if !base_dir.exists() {
+        eprintln!("Se omite test_default_voice_regenerates_from_recording (falta el modelo Base)");
+        return;
+    }
+    let runtime = ComputeRuntime::new(Some(4));
+    let model = Model06B::load(&base_dir, &runtime, true).unwrap();
+    let qv = clone_voice(
+        &runtime,
+        &model,
+        &root.join("assets/Speech Sampler.wav"),
+        &CloneOptions {
+            silent: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        qv.speaker_embedding,
+        Voice::builtin_default().xvector,
+        "la voz incorporada debe ser el clonado de assets/Speech Sampler.wav con el lector del motor"
+    );
 }
 
 #[test]

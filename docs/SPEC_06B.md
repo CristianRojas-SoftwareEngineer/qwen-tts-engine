@@ -86,7 +86,7 @@ Al especializar el motor en `0.6B`, todas estas dimensiones son constantes en co
 
 - **Tamaño**: `4116` bytes justos. El nombre de la voz es el del archivo (sin `.qvoice`).
 - **La lectura falla** (con un mensaje que nombra la ruta) si el `magic` no coincide, la versión no es `7`, `enc_dim != 1024`, `lang_id` o `compensation_rate` son inválidos, el archivo está truncado o sobran bytes al final.
-- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `55946d2c…b2a0`, clonado desde la referencia comprimida en dominio mel a 1,5× con la media generalizada p=0,95 y compensación 0,75; véase [ADR-008](adr/008-synthesis-tempo.md)) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`).
+- La voz `default` no es un archivo: su x-vector (`4096 B`, SHA-256 `14015110…933b3c`, clonado por el motor desde `assets/Speech Sampler.wav` con la referencia comprimida en dominio mel a 1,5× con la media generalizada p=0,95 y compensación 0,75 (el lector de la referencia convierte cualquier formato de audio admitido a mono de 24 kHz; véase [ADR-009](adr/009-reference-audio-input.md)); véase [ADR-008](adr/008-synthesis-tempo.md)) va embebido en el binario (`qwen-engine/assets/default_voice.xvec`).
 
 ---
 

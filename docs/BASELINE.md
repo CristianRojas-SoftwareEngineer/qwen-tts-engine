@@ -23,10 +23,10 @@ El baseline de una release puede medirse sobre su **commit candidato**, el que y
 
 | Campo | Valor |
 |---|---|
-| Versión | `2.0.0` (tag `v2.0.0`), medida sobre su commit candidato `67678df` (§1) |
-| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el commit candidato en un worktree limpio; SHA-256 `06094e1c4360a30d…` (identifica el build que produjo la foto; reconstruir el mismo commit puede dar otro SHA-256 de ejecutable con el mismo PCM) |
+| Versión | `2.1.0` (tag `v2.1.0`), medida sobre su commit candidato (ver el manifiesto en git) |
+| Binario de medición | `qwen_tts` release `x86_64-pc-windows-gnu` construido desde el commit candidato en un worktree limpio; el construido desde ese commit (identifica el build que produjo la foto; reconstruir el mismo commit puede dar otro SHA-256 de ejecutable con el mismo PCM) |
 | Modelo | Base en `models/qwen3-tts-0.6b-base` (único soportado) |
-| Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `55946d2c…b2a0`, norma 10,9427), compensación 0,75, idioma español por defecto |
+| Voz incorporada | `default`: x-vector de 4096 B (SHA-256 `14015110…933b3c`, norma 10,9431), clonado por el motor desde `assets/Speech Sampler.wav`, compensación 0,75, idioma español por defecto |
 | Parámetros por defecto | Semilla 4, temperatura 0,45, `top_k`/`top_p`/penalización de repetición por defecto de `SamplingParams` (`qwen-core`), ritmo de petición 1.0 |
 | Hilos y kernels | `-j 4`; ruta automática (`avx2` en el equipo de referencia); OpenBLAS propio estático 0.3.34 previsto en `OPENBLAS_LIB_DIR` |
 | Equipo de referencia | Windows x86_64, Ryzen 7 5825U (8 núcleos físicos, afinidad habitual del runtime), sin carga ajena |
@@ -151,16 +151,9 @@ RMS y pico de cada WAV entregado, con detección explícita de recorte (pico ≥
 8. Confirmar por escucha ciega solo la candidata final contra el baseline saliente.
 9. Reportar con la plantilla del §8, declarando la atribución a nivel de producto completo (comparar baselines publicados no es una ablación por piezas) y cualquier regresión consistente, aunque sea pequeña.
 
-## 8. Foto del baseline vigente (v2.0.0)
+## 8. Foto del baseline vigente (v2.1.0)
 
-Medición: comparación con el protocolo de §7 contra la v1.6.0, con el binario de la 1.6.0 construido desde su tag y el de la 2.0.0 desde su commit candidato (§1), ambos en worktrees limpios. La puerta de determinismo se superó en ambos brazos: los seis textos dan dos veces el hash de la tabla de referencia en `-o`, `--stdout`, `POST /v1/tts` y `POST /v1/tts/stream`, y con la semilla 7 ambas versiones dan los mismos hashes. Por la regla de identidad de PCM (§9), la calidad, la identidad, el ASR y la escucha se heredan de la 1.6.0 y solo se repitió la velocidad. En el equipo de referencia y sin carga ajena, `-j 4`, semilla 4, temperatura 0,45, diez bloques de servidor persistente en orden ABBA (cinco por versión, con un calentamiento descartado por bloque), una corrida por texto y modo en cada bloque alternando el orden Buffer/Stream, y pared, TTFA, inicio sin cortes y huecos medidos en el cliente. Las tablas siguientes son las medianas de la 2.0.0; los datos crudos por repetición no forman parte del árbol canónico. La justificación de la voz reside en el [ADR-008](adr/008-synthesis-tempo.md).
-
-Frente a la v1.6.0 (Δ pareados por texto, §6):
-
-- **Pared y RTF:** sin diferencia consistente: en Buffer la 2.0.0 es más rápida en dos de seis textos (mediana +0,002 s) y en streaming en cuatro de seis (mediana −0,004 s), siempre dentro de ±1 %.
-- **TTFA e inicio sin cortes:** entre 3 y 13 ms más tarde en cinco textos (mediana +10 ms, ≈ 1,3 %) y 15 ms antes en `en-corta`; una diferencia de este orden no se declara como regresión.
-- **Huecos y stalls:** el hueco máximo entre chunks no cambia de forma consistente (tres textos a favor y tres en contra). Cada versión tiene un stall en 30 corridas, en `en-corta`: el hueco tras el primer envío, que sale con poco audio.
-- **Calidad, identidad y ASR:** idénticas por construcción (mismo PCM con las semillas 4 y 7); las tablas de §8.2 son las medidas sobre ese mismo audio.
+Medición: la de la foto v2.0.0 de velocidad (§8.1 y §10) se hereda por la regla de §9 (el código de síntesis es idéntico y los fotogramas por segundo de audio medios de los seis textos con las semillas 4 y 7 —10,42 frente a 10,39— coinciden dentro del suelo de ruido entre semillas del saliente, 10,40 frente a 10,38); la calidad, la identidad y el ASR de §8.2 se midieron de nuevo sobre la voz regenerada, con la evaluación de la conversión de la referencia que motivó el cambio (véanse la justificación de la voz en el [ADR-008](adr/008-synthesis-tempo.md) y la del lector en el [ADR-009](adr/009-reference-audio-input.md)). La calidad se midió con el corpus de §4, semillas 4 y 7, temperatura 0,45, voz incorporada y sin limpieza previa; la identidad de la voz se midió con ECAPA de SpeechBrain con el modelo speechbrain/spkrec-ecapa-voxceleb contra la grabación de referencia.
 
 ### 8.1 Velocidad y entrega (medianas de 5 corridas)
 
@@ -179,7 +172,7 @@ Frente a la v1.6.0 (Δ pareados por texto, §6):
 | `es-larga` | Buffer | 7,25 | 14,55 | 145 | 0,498 | — | — |
 | `es-larga` | Stream | 7,18 | 14,55 | 145 | 0,494 | 782 | 782 |
 
-Stalls en streaming: uno en 30 corridas (en `en-corta`). Huecos máximos entre chunks entre 200 y 428 ms según texto (medianas). Los frames generados son los de la generación de cada texto, idéntica en ambos modos y en ambas versiones (mismo PCM).
+§8.1 y §10.2–§11.1 se heredan de la v2.0.0 por la regla de §9: el código de síntesis es idéntico y los fotogramas por segundo de audio medios coinciden dentro del suelo de ruido entre semillas. Stalls en streaming: uno en 30 corridas (en `en-corta`). Huecos máximos entre chunks entre 200 y 428 ms según texto (medianas). Los frames generados son los de la generación de cada texto, idéntica en ambos modos y en ambas versiones (mismo PCM).
 
 ### 8.2 Calidad de la voz actual (por texto)
 
@@ -187,24 +180,26 @@ Esta tabla publica el núcleo decisional del catálogo (§5); el resto de métri
 
 | Texto | HNR (dB) | Jitter local (%) | Jitter rap (%) | Shimmer (%) | Intensidad media ± desv. (dB) | Fry (%) | Cola (dB) |
 |---|---|---|---|---|---|---|---|
-| `en-corta` | 14,79 | 1,560 | 0,638 | 5,79 | 70,7 ± 6,3 | 2,1 | −4,85 |
-| `en-intermedia` | 16,46 | 1,446 | 0,649 | 5,71 | 69,3 ± 5,6 | 0,7 | −2,82 |
-| `en-larga` | 15,55 | 1,577 | 0,684 | 6,06 | 70,9 ± 5,2 | 0,2 | −8,09 |
-| `es-corta` | 15,69 | 1,395 | 0,632 | 6,42 | 71,1 ± 6,4 | 1,6 | −2,50 |
-| `es-intermedia` | 15,59 | 1,293 | 0,580 | 6,35 | 71,4 ± 4,6 | 0,5 | −0,12 |
-| `es-larga` | 17,88 | 1,277 | 0,561 | 5,99 | 71,6 ± 4,9 | 0,0 | −1,05 |
+| `en-corta` | 15,96 | 1,706 | 0,654 | 5,61 | 70,0 ± 7,2 | 0,0 | −3,60 |
+| `en-intermedia` | 15,57 | 1,451 | 0,659 | 6,73 | 68,7 ± 6,0 | 1,8 | −4,70 |
+| `en-larga` | 16,65 | 1,607 | 0,749 | 5,61 | 70,8 ± 5,9 | 0,3 | −9,36 |
+| `es-corta` | 16,34 | 1,623 | 0,818 | 6,34 | 69,7 ± 7,0 | 0,0 | −3,27 |
+| `es-intermedia` | 16,00 | 1,472 | 0,654 | 5,83 | 70,9 ± 5,1 | 0,3 | −0,43 |
+| `es-larga` | 17,43 | 1,382 | 0,617 | 5,87 | 70,2 ± 5,5 | 0,4 | −1,40 |
 
 La intensidad se calcula sobre los frames sonoros (pitch > 0): sin ese filtro, el silencio digital entra en la media como valores de −300 dB.
 
-Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` mediana F0 179,0 Hz, distancia de tono 2,16 st, desplazamiento +0,50 st, distancia de formantes 9,1 %; `es-intermedia`, 175,6 Hz, 0,69 st, +0,18 st, 7,4 %; `es-larga`, 174,5 Hz, 0,31 st, +0,06 st, 5,8 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 217,2 Hz y formantes F1/F2/F3 516/1630/2776 Hz; `en-intermedia`, 174,7 Hz y 495/1878/2822 Hz; `en-larga`, 192,9 Hz y 498/1866/2833 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 470/1655/2727 Hz.
+Identidad en español contra la grabación de referencia (distancia de contorno de tono y de formantes; desplazamiento firmado de la mediana): `es-corta` mediana F0 193,5 Hz, distancia de tono 3,33 st, desplazamiento +1,69 st, distancia de formantes 10,5 %; `es-intermedia`, 178,8 Hz, 0,96 st, +0,49 st, 5,6 %; `es-larga`, 170,5 Hz, 0,44 st, −0,33 st, 6,2 %. En inglés solo van los valores absolutos: `en-corta` mediana F0 241,4 Hz y formantes F1/F2/F3 516/1634/2809 Hz; `en-intermedia`, 166,2 Hz y 452/1903/2804 Hz; `en-larga`, 192,1 Hz y 495/1867/2809 Hz. La grabación de referencia da mediana F0 173,8 Hz y formantes 470/1655/2727 Hz.
 
-Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,068 y 0,092 según texto). ASR sobre el corpus con Parakeet vía AI Voice-Interconnector 0.52.0 (§5.5): cero palabras perdidas atribuibles a esta cadena; tres sustituciones de una palabra («poses» por «pauses» en `en-intermedia`, «bandwidths» por «bandwidth» y «token» por «talker» en `en-larga`). `es-larga` se transcribe íntegra.
+Sin recorte en ningún WAV (pico máximo 0,529, en `en-corta`; RMS entre 0,066 y 0,082 según texto). Similitud ECAPA de SpeechBrain contra la grabación de referencia (media de las semillas 4 y 7 por texto): entre 0,46 y 0,79 según el texto, sin regresión consistente frente a la voz anterior dentro del suelo de ruido entre semillas. ASR sobre el corpus con Parakeet vía AI Voice-Interconnector 0.52.0 (§5.5): una pérdida atribuible frente a la voz anterior («tolker» por «talker» en `es-larga` con semilla 4) y las sustituciones preexistentes («poses» por «pauses» en `en-intermedia`, «token» por «talker» en `en-larga`); `es-larga` se transcribe íntegra con semilla 7.
 
 ## 9. Cómo relevar el baseline
 
 Cuando una versión publicada suceda a este baseline: se reemplazan el manifiesto de §2, la foto de §8 y los resultados de §10.2 y §11.1 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación con una segunda semilla y confirmación por escucha de la candidata.
 
 **Identidad de PCM.** Si la candidata da exactamente los mismos hashes de PCM que el baseline saliente en los seis textos con las semillas 4 y 7, su audio es idéntico bit a bit: las métricas de calidad de §5.2–§5.6, el ASR y la escucha dan por construcción el mismo resultado, así que se heredan del saliente sin repetirse y la foto lo declara. La velocidad (§5.1) sí se repite con §7, porque depende del binario y no del audio.
+
+**Herencia de velocidad con otra voz.** Si una versión solo cambia la voz incorporada y su código de síntesis es idéntico al del baseline saliente, la velocidad (§8.1) y los requisitos (§10.2, §11.1) se heredan cuando los fotogramas por segundo de audio medios de los seis textos con las semillas 4 y 7 coinciden con los del saliente dentro del suelo de ruido entre semillas (media de |semilla 4 − semilla 7| del saliente); con otra voz, el RTF solo puede cambiar por los fotogramas por segundo de audio. Si no coinciden, se miden.
 
 ## 10. Requisitos de hardware en el equipo de referencia
 
@@ -221,7 +216,7 @@ Responde si un equipo sintetiza en tiempo real según sus núcleos y la carga de
 - **Memoria:** pico de memoria comprometida privada (`PeakPagefileUsage`) y pico de *working set* de la CLI con `es-larga`, `-j 4`, en una síntesis tras la carga del modelo.
 - **Cota sin AVX2:** una CPU x86-64 sin AVX2 o FMA usa los kernels escalares del motor. Se acota midiendo esos kernels forzados (`QWEN_KERNELS=scalar`) en el equipo de referencia con 8 núcleos, `-j 4` y sin carga, con el mismo protocolo (5 bloques, corpus completo en ambos modos). Su PCM es otro, determinista, así que la puerta usa el hash de su propia configuración. OpenBLAS conserva el kernel de la CPU de referencia, de modo que la cifra es la cota optimista: una CPU real sin AVX2 también hace más lento lo que calcula OpenBLAS.
 
-### 10.2 Resultados de la 2.0.0
+### 10.2 Resultados heredados de la 2.0.0 por §9
 
 Medianas de 5 bloques por celda sobre el corpus completo, en ambos modos, con el binario del commit candidato (§2) y la puerta de hashes superada en cada configuración (con `-j 6` y `-j 2` el PCM es otro, determinista). La celda de 8 núcleos con `-j 4` sin carga es el brazo 2.0.0 de §8. La tanda se interrumpió una vez por un reinicio del equipo y se reanudó desde sus corridas persistidas (§3, control 7).
 
@@ -261,7 +256,7 @@ El flujo `measure` de CircleCI ejecuta `scripts/ci-measure-rtf.sh` en cuatro má
 
 El plan de CircleCI del proyecto no ofrece máquinas Linux de más de 4 vCPU (ni Docker `xlarge`/`arm.xlarge` ni máquina `xlarge`/`arm.xlarge`), así que Linux solo se mide con 4 vCPU. Cada cifra dice si **esa máquina concreta** va en tiempo real, no si lo hace la plataforma con otro número de núcleos, y **no se compara con el equipo de referencia**: otra máquina, otra carga del sistema y otro punto de medida.
 
-### 11.1 Resultados de la 2.0.0
+### 11.1 Resultados heredados de la 2.0.0 por §9
 
 Pipeline `measure` sobre el código de la 2.0.0: rango de las medianas de RTF de los seis textos (3 rondas por condición) y veredicto de §10.1 para cada máquina:
 
