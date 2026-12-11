@@ -26,7 +26,7 @@
 # y SHA256SUMS, sin publicar nada.
 #
 # Release (solo con un tag v*): el workflow release repite los jobs del modo prueba, filtrados por
-# tag, y añade release-publish, que crea la release de GitHub como borrador, sube los seis archivos,
+# tag, y añade publicar-release, que crea la release de GitHub como borrador, sube los seis archivos,
 # los comprueba y la publica (scripts/ci-publish-release.sh, con GH_TOKEN del contexto github-release).
 # El tag lo crea el usuario; cada job falla si el tag no coincide con la versión de Cargo.toml.
 version: 2.1
@@ -49,7 +49,7 @@ parameters:
     description: Ejecuta el workflow de release completo salvo la publicación.
 
 commands:
-  download_model:
+  descargar_modelo:
     description: Descarga Qwen/Qwen3-TTS-12Hz-0.6B-Base en models/qwen3-tts-0.6b-base (con caché)
     parameters:
       shell:
@@ -81,7 +81,7 @@ commands:
           paths:
             - models/qwen3-tts-0.6b-base
 
-  build_own_openblas:
+  compilar_openblas_propio:
     description: >-
       OpenBLAS estático compilado con scripts/build-openblas.sh (DYNAMIC_ARCH, con caché), enlazado
       con OPENBLAS_LIB_DIR: el kernel de cada CPU no depende del OpenBLAS de la distribución.
@@ -106,7 +106,7 @@ commands:
           paths:
             - ~/openblas
 
-  install_rust_unix:
+  instalar_rust_unix:
     description: Instala Rust con caché de ~/.cargo (clave por sistema y versión del toolchain fijada en rust-toolchain.toml)
     parameters:
       cache_key:
@@ -131,7 +131,7 @@ commands:
           paths:
             - ~/.cargo
 
-  test_unix:
+  probar_unix:
     steps:
       - run:
           name: clippy (-D warnings)
@@ -152,9 +152,9 @@ commands:
   # va dentro del mismo script de cada paso, como primera linea del comando.
   # (Sin anchor: el prologo se repite como texto dentro de cada comando.)
 
-  # Mismo contenido y mismos nombres de paso que test_unix, con el prologo de
+  # Mismo contenido y mismos nombres de paso que probar_unix, con el prologo de
   # entorno al frente de cada comando y el target explicito.
-  test_windows:
+  probar_windows:
     steps:
       - run:
           name: clippy (-D warnings)
@@ -181,7 +181,7 @@ commands:
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --caps
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --self-test
 
-  build_and_measure_unix:
+  compilar_y_medir_unix:
     steps:
       - run:
           name: Compilar qwen_tts (release)
@@ -211,7 +211,7 @@ commands:
       - store_artifacts:
           path: measurement
 
-  compare_kernels_unix:
+  comparar_kernels_unix:
     steps:
       - run:
           name: Compilar qwen_tts (release)
@@ -223,19 +223,19 @@ commands:
       - store_artifacts:
           path: kernels
 
-  prepare_windows:
+  preparar_windows:
     description: MSYS2 UCRT64 (gcc, make, binutils), OpenBLAS propio en caché, Rust para x86_64-pc-windows-gnu, modelo y compilación
     parameters:
-      check_release_tag:
+      comprobar_etiqueta_version:
         type: boolean
         default: false
         description: Comprueba, justo tras el checkout, que la etiqueta coincide con la versión (jobs de release).
     steps:
       - checkout
       - when:
-          condition: << parameters.check_release_tag >>
+          condition: << parameters.comprobar_etiqueta_version >>
           steps:
-            - check_release_tag:
+            - comprobar_etiqueta_version:
                 shell: bash.exe
       - restore_cache:
           keys:
@@ -290,7 +290,7 @@ commands:
           key: rust-1.96.0-windows-v1
           paths:
             - C:\Users\circleci\.cargo
-      - download_model:
+      - descargar_modelo:
           shell: bash.exe
           cache_key: base-model-v1-windows
       - run:
@@ -302,7 +302,7 @@ commands:
             rustc --version
             cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
 
-  check_release_tag:
+  comprobar_etiqueta_version:
     description: Falla si la etiqueta del pipeline (CIRCLE_TAG, si existe) no coincide con la versión del workspace
     parameters:
       shell:
@@ -322,7 +322,7 @@ commands:
               exit 1
             fi
 
-  build_release_linux:
+  empaquetar_release_linux:
     description: >-
       Mapa del enlace, auditoría, --caps, --self-test y paquete tar.gz del binario Linux ya
       compilado con cargo build --release -p qwen-app.
@@ -364,7 +364,7 @@ commands:
             - link-map-*.txt
             - bin-*
 
-  cleanroom_check:
+  comprobar_sala_limpia:
     description: Ejecuta --caps y --self-test del binario Linux del workspace, sin compilar nada
     parameters:
       triple:
@@ -381,7 +381,7 @@ commands:
             dist/bin-<< parameters.triple >>/qwen_tts --self-test
 
 jobs:
-  test-linux-x64:
+  probar-linux-x64:
     docker:
       - image: cimg/base:current
     resource_class: large
@@ -389,18 +389,18 @@ jobs:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
       - checkout
-      - build_own_openblas:
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
       - run:
           name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
           command: bash scripts/ci-check-licenses.sh
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-linux
-      - test_unix
+      - probar_unix
 
-  test-linux-arm64:
+  probar-linux-arm64:
     docker:
       - image: cimg/base:current
     resource_class: arm.large
@@ -408,87 +408,87 @@ jobs:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
       - checkout
-      - build_own_openblas:
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-linux
-      - test_unix
+      - probar_unix
 
-  test-macos-arm64:
+  probar-macos-arm64:
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
-    # Sin build_own_openblas: en macOS se enlaza Accelerate, el del sistema.
+    # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
     steps:
       - checkout
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-macos-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-macos
-      - test_unix
+      - probar_unix
 
-  test-windows-x64:
+  probar-windows-x64:
     executor:
       name: win/server-2022
       size: large
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
-      - prepare_windows
-      - test_windows
+      - preparar_windows
+      - probar_windows
 
-  measure-linux-x64:
+  medir-linux-x64:
     docker:
       - image: cimg/base:current
     resource_class: large
     steps:
       - checkout
-      - build_own_openblas:
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-linux
-      - build_and_measure_unix
+      - compilar_y_medir_unix
 
-  measure-linux-arm64:
+  medir-linux-arm64:
     docker:
       - image: cimg/base:current
     resource_class: arm.large
     steps:
       - checkout
-      - build_own_openblas:
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-linux
-      - build_and_measure_unix
+      - compilar_y_medir_unix
 
-  measure-macos-arm64:
+  medir-macos-arm64:
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
     steps:
       - checkout
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-macos-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-macos
-      - build_and_measure_unix
+      - compilar_y_medir_unix
 
-  measure-windows-x64:
+  medir-windows-x64:
     # `medium` tiene 2 núcleos físicos: el motor se fija a uno por núcleo y, con -j 4 (más los
     # hilos del decoder), sus barreras se estorban y la síntesis no avanza. `large` da 4.
     executor:
       name: win/server-2022
       size: large
     steps:
-      - prepare_windows
+      - preparar_windows
       - run:
           name: Medir (--caps, --self-test, corpus completo sin carga y con carga)
           shell: bash.exe
@@ -505,13 +505,13 @@ jobs:
     resource_class: arm.large
     steps:
       - checkout
-      - build_own_openblas:
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-linux
-      - compare_kernels_unix
+      - comparar_kernels_unix
 
   kernels-macos-arm64:
     macos:
@@ -519,18 +519,18 @@ jobs:
     resource_class: m4pro.medium
     steps:
       - checkout
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-macos-v1
-      - download_model:
+      - descargar_modelo:
           cache_key: base-model-v1-macos
-      - compare_kernels_unix
+      - comparar_kernels_unix
 
   kernels-windows-x64:
     executor:
       name: win/server-2022
       size: large
     steps:
-      - prepare_windows
+      - preparar_windows
       - run:
           name: Comparar kernels (auto frente a scalar)
           shell: bash.exe
@@ -551,15 +551,15 @@ jobs:
           name: Instalar openssh-clients (para el checkout)
           command: dnf install -y -q openssh-clients
       - checkout
-      - check_release_tag
-      - build_own_openblas:
+      - comprobar_etiqueta_version
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-manylinux-x64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
-      - build_release_linux:
+      - empaquetar_release_linux:
           triple: x86_64-unknown-linux-gnu
 
   release-linux-arm64:
@@ -571,15 +571,15 @@ jobs:
           name: Instalar openssh-clients (para el checkout)
           command: dnf install -y -q openssh-clients
       - checkout
-      - check_release_tag
-      - build_own_openblas:
+      - comprobar_etiqueta_version
+      - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-armv8-manylinux-arm64-v1
-      - install_rust_unix:
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-linux-v1
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
-      - build_release_linux:
+      - empaquetar_release_linux:
           triple: aarch64-unknown-linux-gnu
 
   release-macos-arm64:
@@ -590,8 +590,8 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "26.0"
     steps:
       - checkout
-      - check_release_tag
-      - install_rust_unix:
+      - comprobar_etiqueta_version
+      - instalar_rust_unix:
           cache_key: rust-1.96.0-macos-v1
       - run:
           name: Compilar qwen_tts (release)
@@ -623,8 +623,8 @@ jobs:
       name: win/server-2022
       size: large
     steps:
-      - prepare_windows:
-          check_release_tag: true
+      - preparar_windows:
+          comprobar_etiqueta_version: true
       - run:
           name: Mapa del enlace (reenlaza solo qwen-app)
           shell: bash.exe
@@ -662,45 +662,45 @@ jobs:
             - qwen-tts-engine-*.zip
             - link-map-*.txt
 
-  cleanroom-almalinux8-x64:
+  sala-limpia-almalinux8-x64:
     docker:
       - image: almalinux:8
     resource_class: medium
     steps:
-      - cleanroom_check:
+      - comprobar_sala_limpia:
           triple: x86_64-unknown-linux-gnu
 
-  cleanroom-debian-x64:
+  sala-limpia-debian-x64:
     docker:
       - image: debian:stable-slim
     resource_class: medium
     steps:
-      - cleanroom_check:
+      - comprobar_sala_limpia:
           triple: x86_64-unknown-linux-gnu
 
-  cleanroom-almalinux8-arm64:
+  sala-limpia-almalinux8-arm64:
     docker:
       - image: almalinux:8
     resource_class: arm.medium
     steps:
-      - cleanroom_check:
+      - comprobar_sala_limpia:
           triple: aarch64-unknown-linux-gnu
 
-  cleanroom-debian-arm64:
+  sala-limpia-debian-arm64:
     docker:
       - image: debian:stable-slim
     resource_class: arm.medium
     steps:
-      - cleanroom_check:
+      - comprobar_sala_limpia:
           triple: aarch64-unknown-linux-gnu
 
-  release-assemble:
+  ensamblar-release:
     docker:
       - image: cimg/base:current
     resource_class: small
     steps:
       - checkout
-      - check_release_tag
+      - comprobar_etiqueta_version
       - attach_workspace:
           at: dist
       - run:
@@ -721,19 +721,19 @@ jobs:
           path: release
       - store_artifacts:
           path: maps
-      # Los seis archivos pasan a release-publish, que los sube a la release.
+      # Los seis archivos pasan a publicar-release, que los sube a la release.
       - persist_to_workspace:
           root: .
           paths:
             - release
 
-  release-publish:
+  publicar-release:
     docker:
       - image: cimg/base:current
     resource_class: small
     steps:
       - checkout
-      - check_release_tag
+      - comprobar_etiqueta_version
       - attach_workspace:
           at: dist
       - run:
@@ -748,17 +748,17 @@ workflows:
         - not: << pipeline.parameters.kernels >>
         - not: << pipeline.parameters.release_dry_run >>
     jobs:
-      - test-linux-x64
-      - test-linux-arm64
-      - test-macos-arm64
-      - test-windows-x64
+      - probar-linux-x64
+      - probar-linux-arm64
+      - probar-macos-arm64
+      - probar-windows-x64
   measure:
     when: << pipeline.parameters.measure >>
     jobs:
-      - measure-linux-x64
-      - measure-linux-arm64
-      - measure-macos-arm64
-      - measure-windows-x64
+      - medir-linux-x64
+      - medir-linux-arm64
+      - medir-macos-arm64
+      - medir-windows-x64
   kernels:
     when: << pipeline.parameters.kernels >>
     jobs:
@@ -772,28 +772,28 @@ workflows:
       - release-linux-arm64
       - release-macos-arm64
       - release-windows-x64
-      - cleanroom-almalinux8-x64:
+      - sala-limpia-almalinux8-x64:
           requires:
             - release-linux-x64
-      - cleanroom-debian-x64:
+      - sala-limpia-debian-x64:
           requires:
             - release-linux-x64
-      - cleanroom-almalinux8-arm64:
+      - sala-limpia-almalinux8-arm64:
           requires:
             - release-linux-arm64
-      - cleanroom-debian-arm64:
+      - sala-limpia-debian-arm64:
           requires:
             - release-linux-arm64
-      - release-assemble:
+      - ensamblar-release:
           requires:
             - release-linux-x64
             - release-linux-arm64
             - release-macos-arm64
             - release-windows-x64
-            - cleanroom-almalinux8-x64
-            - cleanroom-debian-x64
-            - cleanroom-almalinux8-arm64
-            - cleanroom-debian-arm64
+            - sala-limpia-almalinux8-x64
+            - sala-limpia-debian-x64
+            - sala-limpia-almalinux8-arm64
+            - sala-limpia-debian-arm64
   release:
     jobs:
       - release-linux-x64:
@@ -808,35 +808,35 @@ workflows:
           filters: *release_tag_filters
       - release-windows-x64:
           filters: *release_tag_filters
-      - cleanroom-almalinux8-x64:
+      - sala-limpia-almalinux8-x64:
           filters: *release_tag_filters
           requires:
             - release-linux-x64
-      - cleanroom-debian-x64:
+      - sala-limpia-debian-x64:
           filters: *release_tag_filters
           requires:
             - release-linux-x64
-      - cleanroom-almalinux8-arm64:
+      - sala-limpia-almalinux8-arm64:
           filters: *release_tag_filters
           requires:
             - release-linux-arm64
-      - cleanroom-debian-arm64:
+      - sala-limpia-debian-arm64:
           filters: *release_tag_filters
           requires:
             - release-linux-arm64
-      - release-assemble:
+      - ensamblar-release:
           filters: *release_tag_filters
           requires:
             - release-linux-x64
             - release-linux-arm64
             - release-macos-arm64
             - release-windows-x64
-            - cleanroom-almalinux8-x64
-            - cleanroom-debian-x64
-            - cleanroom-almalinux8-arm64
-            - cleanroom-debian-arm64
-      - release-publish:
+            - sala-limpia-almalinux8-x64
+            - sala-limpia-debian-x64
+            - sala-limpia-almalinux8-arm64
+            - sala-limpia-debian-arm64
+      - publicar-release:
           context: github-release
           filters: *release_tag_filters
           requires:
-            - release-assemble
+            - ensamblar-release
