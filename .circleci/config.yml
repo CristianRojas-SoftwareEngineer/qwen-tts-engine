@@ -48,6 +48,27 @@ parameters:
     default: false
     description: Ejecuta el workflow de release completo salvo la publicación.
 
+# Ejecutores compartidos: una sola definición por sistema (imagen fijada por digest).
+x-docker-linux-x64: &docker-linux-x64
+  docker:
+    - image: cimg/base@sha256:a56e0933ac95d038af3edbd053622c985d270f8b806ff0e94dc15710c5bb0575
+  resource_class: large
+
+x-docker-linux-arm64: &docker-linux-arm64
+  docker:
+    - image: cimg/base@sha256:d1a5ab13c8a5599da9c3f435067947aec2487ca1613f5ce11c6bbc717fe88f29
+  resource_class: arm.large
+
+x-macos-arm64: &macos-arm64
+  macos:
+    xcode: "26.4.0"
+  resource_class: m4pro.medium
+
+x-windows-x64: &windows-x64
+  executor:
+    name: win/server-2022
+    size: large
+
 commands:
   descargar_modelo:
     description: Descarga Qwen/Qwen3-TTS-12Hz-0.6B-Base en models/qwen3-tts-0.6b-base (con caché)
@@ -130,6 +151,7 @@ commands:
           key: << parameters.cache_key >>
           paths:
             - ~/.cargo
+            - ~/.rustup
 
   comprobar_avisos_licencias:
     description: Comprueba que THIRD-PARTY-LICENSES.md coincide con los crates del binario (scripts/ci-check-licenses.sh)
@@ -167,24 +189,20 @@ commands:
           name: clippy (-D warnings)
           shell: bash.exe
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            source scripts/ci-windows-env.sh
             cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu -- -D warnings
       - run:
           name: cargo test --workspace --release
           shell: bash.exe
           no_output_timeout: 20m
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            source scripts/ci-windows-env.sh
             cargo test --workspace --release --target x86_64-pc-windows-gnu
       - run:
           name: --caps y --self-test
           shell: bash.exe
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
-            cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
+            source scripts/ci-windows-env.sh
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --caps
             target/x86_64-pc-windows-gnu/release/qwen_tts.exe --self-test
 
@@ -197,20 +215,7 @@ commands:
             cargo build --release -p qwen-app
       - run:
           name: PowerShell 7.4.6 (para la carga sintética, scripts/SyntheticLoad.ps1)
-          command: |
-            set -euo pipefail
-            case "$(uname -s)-$(uname -m)" in
-              Linux-x86_64) arch=linux-x64 ;;
-              Linux-aarch64) arch=linux-arm64 ;;
-              Darwin-arm64) arch=osx-arm64 ;;
-              *) echo "Plataforma sin PowerShell previsto: $(uname -sm)"; exit 1 ;;
-            esac
-            mkdir -p "$HOME/pwsh"
-            curl -fsSL --retry 3 "https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/powershell-7.4.6-$arch.tar.gz" | tar -xz -C "$HOME/pwsh"
-            chmod +x "$HOME/pwsh/pwsh"
-            echo 'export PATH="$HOME/pwsh:$PATH"' >> "$BASH_ENV"
-            echo 'export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1' >> "$BASH_ENV"
-            DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 "$HOME/pwsh/pwsh" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+          command: bash scripts/ci-instalar-powershell.sh
       - run:
           name: Medir (--caps, --self-test, corpus completo sin carga y con carga)
           no_output_timeout: 20m
@@ -230,20 +235,9 @@ commands:
       - store_artifacts:
           path: kernels
 
-  preparar_windows:
-    description: MSYS2 UCRT64 (gcc, make, binutils), OpenBLAS propio en caché, Rust para x86_64-pc-windows-gnu, modelo y compilación
-    parameters:
-      verificar_version:
-        type: boolean
-        default: false
-        description: Comprueba, justo tras el checkout, que la etiqueta coincide con la versión (jobs de release).
+  instalar_msys2:
+    description: MSYS2 UCRT64 (gcc, make, binutils) con caché (clave fija por versión de Chocolatey)
     steps:
-      - checkout
-      - when:
-          condition: << parameters.verificar_version >>
-          steps:
-            - comprobar_etiqueta_version:
-                shell: bash.exe
       - restore_cache:
           keys:
             - msys2-ucrt64-20260927.0.0-v1
@@ -263,21 +257,10 @@ commands:
           key: msys2-ucrt64-20260927.0.0-v1
           paths:
             - C:\msys64
-      - restore_cache:
-          keys:
-            - openblas-0.3.34-dynarch-core2-windows-v1
-      - run:
-          name: OpenBLAS 0.3.34 propio (compilar si no está en caché)
-          no_output_timeout: 120m
-          command: |
-            $ErrorActionPreference = "Stop"
-            $env:MSYSTEM = 'UCRT64'; $env:CHERE_INVOKING = '1'
-            & C:\msys64\usr\bin\bash.exe -lc 'if [ ! -s /c/openblas/lib/libopenblas.a ]; then bash scripts/build-openblas.sh /c/openblas 0.3.34; fi; ls -l /c/openblas/lib/libopenblas.a'
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - save_cache:
-          key: openblas-0.3.34-dynarch-core2-windows-v1
-          paths:
-            - C:\openblas
+
+  instalar_rust_windows:
+    description: Rust para x86_64-pc-windows-gnu con caché de ~/.cargo y ~/.rustup
+    steps:
       - restore_cache:
           keys:
             - rust-1.96.0-windows-v1
@@ -297,6 +280,39 @@ commands:
           key: rust-1.96.0-windows-v1
           paths:
             - C:\Users\circleci\.cargo
+            - C:\Users\circleci\.rustup
+
+  preparar_windows:
+    description: MSYS2 UCRT64, OpenBLAS propio en caché, Rust, modelo y compilación
+    parameters:
+      verificar_version:
+        type: boolean
+        default: false
+        description: Comprueba, justo tras el checkout, que la etiqueta coincide con la versión (jobs de release).
+    steps:
+      - checkout
+      - when:
+          condition: << parameters.verificar_version >>
+          steps:
+            - comprobar_etiqueta_version:
+                shell: bash.exe
+      - instalar_msys2
+      - restore_cache:
+          keys:
+            - openblas-0.3.34-dynarch-core2-windows-v1
+      - run:
+          name: OpenBLAS 0.3.34 propio (compilar si no está en caché)
+          no_output_timeout: 120m
+          command: |
+            $ErrorActionPreference = "Stop"
+            $env:MSYSTEM = 'UCRT64'; $env:CHERE_INVOKING = '1'
+            & C:\msys64\usr\bin\bash.exe -lc 'if [ ! -s /c/openblas/lib/libopenblas.a ]; then bash scripts/build-openblas.sh /c/openblas 0.3.34; fi; ls -l /c/openblas/lib/libopenblas.a'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - save_cache:
+          key: openblas-0.3.34-dynarch-core2-windows-v1
+          paths:
+            - C:\openblas
+      - instalar_rust_windows
       - descargar_modelo:
           shell: bash.exe
           cache_key: base-model-v1-windows
@@ -304,8 +320,7 @@ commands:
           name: Compilar qwen_tts.exe (release, x86_64-pc-windows-gnu)
           shell: bash.exe
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            source scripts/ci-windows-env.sh
             rustc --version
             cargo build --release -p qwen-app --target x86_64-pc-windows-gnu
 
@@ -354,16 +369,7 @@ commands:
             target/release/qwen_tts --self-test
       - run:
           name: Empaquetar (tar.gz) y guardar el binario suelto para la sala limpia
-          command: |
-            set -euo pipefail
-            source scripts/ci-common.sh
-            NAME="qwen-tts-engine-$(release_version)-<< parameters.triple >>"
-            rm -rf staging
-            mkdir -p "staging/$NAME" "dist/bin-<< parameters.triple >>"
-            cp target/release/qwen_tts LICENSE NOTICE THIRD-PARTY-LICENSES.md "staging/$NAME/"
-            tar -czf "dist/$NAME.tar.gz" -C staging "$NAME"
-            cp target/release/qwen_tts "dist/bin-<< parameters.triple >>/qwen_tts"
-            ls -l dist
+          command: bash scripts/ci-empaquetar.sh << parameters.triple >> target/release/qwen_tts si
       - persist_to_workspace:
           root: dist
           paths:
@@ -389,9 +395,7 @@ commands:
 
 jobs:
   ejecutar-tests-linux-x64:
-    docker:
-      - image: cimg/base:current
-    resource_class: large
+    <<: *docker-linux-x64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
@@ -406,9 +410,7 @@ jobs:
       - ejecutar-tests-unix
 
   ejecutar-tests-linux-arm64:
-    docker:
-      - image: cimg/base:current
-    resource_class: arm.large
+    <<: *docker-linux-arm64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
@@ -422,9 +424,7 @@ jobs:
       - ejecutar-tests-unix
 
   ejecutar-tests-macos-arm64:
-    macos:
-      xcode: "26.4.0"
-    resource_class: m4pro.medium
+    <<: *macos-arm64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
     # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
@@ -437,9 +437,7 @@ jobs:
       - ejecutar-tests-unix
 
   ejecutar-tests-windows-x64:
-    executor:
-      name: win/server-2022
-      size: large
+    <<: *windows-x64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
     steps:
@@ -447,8 +445,7 @@ jobs:
       - ejecutar-tests-windows
 
   medir-linux-x64:
-    docker:
-      - image: cimg/base:current
+    <<: *docker-linux-x64
     resource_class: large
     steps:
       - checkout
@@ -461,8 +458,7 @@ jobs:
       - compilar_y_medir_unix
 
   medir-linux-arm64:
-    docker:
-      - image: cimg/base:current
+    <<: *docker-linux-arm64
     resource_class: arm.large
     steps:
       - checkout
@@ -475,6 +471,7 @@ jobs:
       - compilar_y_medir_unix
 
   medir-macos-arm64:
+    <<: *macos-arm64
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
@@ -488,6 +485,7 @@ jobs:
       - compilar_y_medir_unix
 
   medir-windows-x64:
+    <<: *windows-x64
     # `medium` tiene 2 núcleos físicos: el motor se fija a uno por núcleo y, con -j 4 (más los
     # hilos del decoder), sus barreras se estorban y la síntesis no avanza. `large` da 4.
     executor:
@@ -500,14 +498,13 @@ jobs:
           shell: bash.exe
           no_output_timeout: 20m
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            source scripts/ci-windows-env.sh
             BIN=target/x86_64-pc-windows-gnu/release/qwen_tts.exe bash scripts/ci-measure-rtf.sh 4 measurement
       - store_artifacts:
           path: measurement
 
   kernels-linux-arm64:
-    docker:
-      - image: cimg/base:current
+    <<: *docker-linux-arm64
     resource_class: arm.large
     steps:
       - checkout
@@ -520,6 +517,7 @@ jobs:
       - comparar_kernels_unix
 
   kernels-macos-arm64:
+    <<: *macos-arm64
     macos:
       xcode: "26.4.0"
     resource_class: m4pro.medium
@@ -533,6 +531,7 @@ jobs:
       - comparar_kernels_unix
 
   kernels-windows-x64:
+    <<: *windows-x64
     executor:
       name: win/server-2022
       size: large
@@ -543,7 +542,7 @@ jobs:
           shell: bash.exe
           no_output_timeout: 15m
           command: |
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            source scripts/ci-windows-env.sh
             BIN=target/x86_64-pc-windows-gnu/release/qwen_tts.exe bash scripts/ci-compare-kernels.sh kernels
       - store_artifacts:
           path: kernels
@@ -590,9 +589,7 @@ jobs:
           triple: aarch64-unknown-linux-gnu
 
   release-macos-arm64:
-    macos:
-      xcode: "26.4.0"
-    resource_class: m4pro.medium
+    <<: *macos-arm64
     environment:
       MACOSX_DEPLOYMENT_TARGET: "26.0"
     # Sin compilar_openblas_propio: en macOS se enlaza Accelerate, el del sistema.
@@ -614,21 +611,14 @@ jobs:
             target/release/qwen_tts --self-test
       - run:
           name: Empaquetar (tar.gz)
-          command: |
-            set -euo pipefail
-            source scripts/ci-common.sh
-            NAME="qwen-tts-engine-$(release_version)-aarch64-apple-darwin"
-            rm -rf staging
-            mkdir -p "staging/$NAME" dist
-            cp target/release/qwen_tts LICENSE NOTICE THIRD-PARTY-LICENSES.md "staging/$NAME/"
-            tar -czf "dist/$NAME.tar.gz" -C staging "$NAME"
-            ls -l dist
+          command: bash scripts/ci-empaquetar.sh aarch64-apple-darwin target/release/qwen_tts no
       - persist_to_workspace:
           root: dist
           paths:
             - qwen-tts-engine-*.tar.gz
 
   release-windows-x64:
+    <<: *windows-x64
     executor:
       name: win/server-2022
       size: large
@@ -640,8 +630,7 @@ jobs:
           shell: bash.exe
           command: |
             set -euo pipefail
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
-            export OPENBLAS_LIB_DIR=C:/openblas/lib
+            source scripts/ci-windows-env.sh
             mkdir -p dist
             cargo rustc --release -p qwen-app --bin qwen_tts --target x86_64-pc-windows-gnu -- -C link-arg=-Wl,-Map="$PWD/dist/link-map-x86_64-pc-windows-gnu.txt"
             ls -l dist
@@ -650,7 +639,7 @@ jobs:
           shell: bash.exe
           command: |
             set -euo pipefail
-            export PATH="/c/msys64/ucrt64/bin:$HOME/.cargo/bin:$PATH"
+            source scripts/ci-windows-env.sh
             BIN=target/x86_64-pc-windows-gnu/release/qwen_tts.exe
             bash scripts/ci-audit-binary.sh "$BIN" x86_64-pc-windows-gnu
             "$BIN" --self-test
@@ -659,13 +648,8 @@ jobs:
           shell: bash.exe
           command: |
             set -euo pipefail
-            source scripts/ci-common.sh
-            NAME="qwen-tts-engine-$(release_version)-x86_64-pc-windows-gnu"
-            rm -rf staging
-            mkdir -p "staging/$NAME" dist
-            cp target/x86_64-pc-windows-gnu/release/qwen_tts.exe LICENSE NOTICE THIRD-PARTY-LICENSES.md "staging/$NAME/"
-            /c/Windows/System32/tar.exe -a -c -f "dist/$NAME.zip" -C staging "$NAME"
-            ls -l dist
+            source scripts/ci-windows-env.sh
+            bash scripts/ci-empaquetar.sh x86_64-pc-windows-gnu target/x86_64-pc-windows-gnu/release/qwen_tts.exe no
       - persist_to_workspace:
           root: dist
           paths:
@@ -674,7 +658,7 @@ jobs:
 
   sala-limpia-almalinux8-x64:
     docker:
-      - image: almalinux:8
+      - image: almalinux@sha256:974135fa35c47f8406ae9f81e8479fe0c372bdd64244a48770848466ceb694ce
     resource_class: medium
     steps:
       - comprobar_sala_limpia:
@@ -682,7 +666,7 @@ jobs:
 
   sala-limpia-debian-x64:
     docker:
-      - image: debian:stable-slim
+      - image: debian@sha256:97df7a62b82338f3c67d3a6f6c847ba44759f9c1b825cf58d3239d95a5478700
     resource_class: medium
     steps:
       - comprobar_sala_limpia:
@@ -690,7 +674,7 @@ jobs:
 
   sala-limpia-almalinux8-arm64:
     docker:
-      - image: almalinux:8
+      - image: almalinux@sha256:34a85f19e05e28243249d45dd3842621741a43b110865ca80575c9b4e083cc29
     resource_class: arm.medium
     steps:
       - comprobar_sala_limpia:
@@ -698,15 +682,14 @@ jobs:
 
   sala-limpia-debian-arm64:
     docker:
-      - image: debian:stable-slim
+      - image: debian@sha256:3c74e116b53a116979c629a6bfffca3398d3e2474f5b95184c0c874c95b558b6
     resource_class: arm.medium
     steps:
       - comprobar_sala_limpia:
           triple: aarch64-unknown-linux-gnu
 
   ensamblar-release:
-    docker:
-      - image: cimg/base:current
+    <<: *docker-linux-x64
     resource_class: small
     steps:
       - checkout
@@ -738,8 +721,7 @@ jobs:
             - release
 
   publicar-release:
-    docker:
-      - image: cimg/base:current
+    <<: *docker-linux-x64
     resource_class: small
     steps:
       - checkout
