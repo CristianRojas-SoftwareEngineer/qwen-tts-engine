@@ -392,7 +392,7 @@ commands:
             dist/bin-<< parameters.triple >>/qwen_tts --self-test
 
 jobs:
-  ejecutar-tests-linux-x64:
+  linux-x64:
     <<: *docker-linux-x64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
@@ -407,7 +407,7 @@ jobs:
           cache_key: base-model-v1-linux
       - ejecutar-tests-unix
 
-  ejecutar-tests-linux-arm64:
+  linux-arm64:
     <<: *docker-linux-arm64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
@@ -421,7 +421,7 @@ jobs:
           cache_key: base-model-v1-linux
       - ejecutar-tests-unix
 
-  ejecutar-tests-macos-arm64:
+  macos-arm64:
     <<: *macos-arm64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
@@ -434,7 +434,7 @@ jobs:
           cache_key: base-model-v1-macos
       - ejecutar-tests-unix
 
-  ejecutar-tests-windows-x64:
+  windows-x64:
     <<: *windows-x64
     environment:
       QWEN_TTS_REQUIRE_MODEL: "1"
@@ -723,10 +723,10 @@ workflows:
         - not: << pipeline.parameters.kernels >>
         - not: << pipeline.parameters.release_dry_run >>
     jobs:
-      - ejecutar-tests-linux-x64
-      - ejecutar-tests-linux-arm64
-      - ejecutar-tests-macos-arm64
-      - ejecutar-tests-windows-x64
+      - linux-x64
+      - linux-arm64
+      - macos-arm64
+      - windows-x64
   measure:
     when: << pipeline.parameters.measure >>
     jobs:
