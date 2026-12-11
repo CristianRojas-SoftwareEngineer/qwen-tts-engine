@@ -1,13 +1,13 @@
 # Qwen TTS Engine (`qwen-tts-engine`)
 
-Clona una voz desde 5 s de audio y hazla hablar en diez idiomas, en tiempo real y en tu propio equipo: solo CPU, sin GPU, sin nube y sin coste. Motor de inferencia en Rust estable para Qwen3-TTS 0.6B.
+Clona una voz desde 5 s de habla y hazla hablar en diez idiomas, en tiempo real y en tu propio equipo: solo CPU, sin GPU, sin nube y sin coste. Motor de inferencia en Rust estable para Qwen3-TTS 0.6B.
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/tree/main.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/tree/main)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue.svg)](LICENSE)
 ![Rust: Stable](https://img.shields.io/badge/Rust-stable-orange.svg)
 ![Model: Qwen3--TTS 0.6B](https://img.shields.io/badge/Model-Qwen3--TTS%200.6B-informational.svg)
 
-**Qwen TTS Engine** convierte texto en audio PCM de 24 kHz directamente en CPU mediante un binario CLI (`qwen_tts`), un servidor HTTP (`--serve`) y una biblioteca Rust embebida (`qwen-engine`).
+**Qwen TTS Engine** pone al alcance de un portátil corriente, sin GPU ni servicios de pago, la clonación de voz, la síntesis en otros idiomas y la generación de audio más rápida que su duración. Se distribuye como binario nativo para Windows, Linux y macOS y se integra por CLI (`qwen_tts`), servidor HTTP (`--serve`) o como crate de Rust (`qwen-engine`).
 
 ---
 
@@ -27,10 +27,9 @@ Clona una voz desde 5 s de audio y hazla hablar en diez idiomas, en tiempo real 
 
 ## Alcance y capacidades
 
-- **Clonación zero-shot y síntesis cross-lingual**: una referencia de unos segundos, sin transcripción ni entrenamiento, da una voz que habla cualquiera de los diez idiomas del contrato (`english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`): el timbre lo fija la voz y el idioma se elige en cada síntesis. El diseño y las mediciones de calidad cubren español e inglés; los otros ocho funcionan y están comprobados a la escucha, sin calidad medida ([ADR-010](docs/adr/010-acotacion-de-idiomas.md)).
-- **Síntesis local en CPU**: ejecuta **Qwen3-TTS `0.6B`** con cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`; ver [requisitos mínimos](#requisitos-para-sintetizar-en-tiempo-real)) y *streaming* progresivo.
-- **Una sola forma de voz: la clonada**: el motor trae incorporada la voz `default` y cualquier otra la creas clonándola desde un audio de referencia (x-vector `ECAPA-TDNN`, que fija el timbre). Las voces se guardan como perfiles `.qvoice` v7 de 4116 bytes. Además: marcado en línea (pausas y muletillas como `[hmm]`).
-- **Tres interfaces de integración**:
+- **Clonación zero-shot y síntesis cross-lingual**: desde 5 s de habla continua, sin transcripción ni entrenamiento, obtienes una voz que habla cualquiera de los diez idiomas del contrato (`english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`). El timbre lo fija la voz (x-vector `ECAPA-TDNN`, guardado como perfil `.qvoice` v7 de 4116 bytes) y el idioma se elige en cada síntesis; el motor trae incorporada la voz `default`. El diseño y las mediciones de calidad cubren español e inglés; los otros ocho funcionan y están comprobados a la escucha, sin calidad medida ([ADR-010](docs/adr/010-acotacion-de-idiomas.md)).
+- **Tiempo real en CPU, en local y sin GPU**: cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`) y *streaming* progresivo; sin conexión una vez descargado el modelo. Además: marcado en línea (pausas y muletillas como `[hmm]`). Ver los [requisitos para sintetizar en tiempo real](#requisitos-para-sintetizar-en-tiempo-real).
+- **Binario nativo y tres interfaces de integración** (Windows x86-64, Linux x86-64 y ARM64, macOS ARM64):
   - **CLI (`qwen_tts`)**: síntesis directa a WAV, PCM crudo por `stdout` y creación de voces.
   - **Servidor HTTP (`--serve`)**: rutas `/v1/tts` y `/v1/tts/stream`, una síntesis a la vez.
   - **Biblioteca Rust (`qwen-engine`)**: API segura (`#![forbid(unsafe_code)]`) para incrustar el motor compartiendo `&Model06B` (`Send + Sync`) entre hilos.

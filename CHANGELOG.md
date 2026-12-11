@@ -7,7 +7,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 ### Añadido
 
 - **Decisión de acotación de idiomas (ADR-010):** el diseño, la medición y la documentación se acotan a español e inglés por coste de evaluación, mientras el contrato acepta los diez idiomas del modelo y la voz clonada sintetiza en cualquiera de ellos con solo cambiar el idioma pedido. Verificado a la escucha con la voz `default` en los diez idiomas; extender el producto a los diez no requiere rediseño, solo mediciones y documentación. [ADR-010](docs/adr/010-acotacion-de-idiomas.md).
-- **Narrativa del README:** la cabecera y «Alcance y capacidades» presentan la clonación zero-shot y la síntesis cross-lingual en diez idiomas, en CPU y sin GPU, y la sección de clonación añade un ejemplo de la misma voz en otro idioma.
+- **Narrativa del README:** la cabecera y el párrafo introductorio presentan la propuesta del motor —clonar una voz desde 5 s de habla y hacerla hablar en diez idiomas, en tiempo real, solo en CPU, sin GPU, sin nube y sin coste— y «Alcance y capacidades» la ordena en tres puntos: clonación zero-shot y síntesis cross-lingual (español e inglés medidos, los otros ocho comprobados a la escucha), tiempo real en CPU en local con enlace a sus requisitos, y binario nativo con tres interfaces de integración. La sección de clonación incluye un ejemplo de la misma voz en otro idioma.
 
 ## [2.1.1] — 2026-12-11
 
