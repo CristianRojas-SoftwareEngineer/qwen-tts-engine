@@ -8,6 +8,8 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 - **Foto del baseline 1.6.0:** [`docs/BASELINE.md`](docs/BASELINE.md) publica la comparación medida con los binarios de ambos tags: el inicio sin cortes baja de 94 a 218 ms en los seis textos y el hueco máximo entre chunks no cambia de forma consistente (solo sube en la frase corta en inglés), en vez de la regresión del hueco que daba una tanda anterior. ADR-008 y la entrada de la 1.6.0 recogen las mismas cifras.
 - **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto de la 1.6.0 publica sus valores con esa definición.
+- **Textos en español de la CLI:** la ayuda nombra los valores de cada opción en español (`<ruta>`, `<texto>`, `<entero>`, `<decimal>`, `<nombre>`, `<segundos>`, `<directorio>`, `<puerto>`), y el rechazo de un `.qvoice` de otra versión escribe «versión» con tilde.
+- **Requisitos del README:** las cifras de rendimiento por plataforma y por número de núcleos se miden con el código vigente (CircleCI y equipo de referencia limitado por afinidad).
 
 ## [1.6.0] — 2026-12-10
 

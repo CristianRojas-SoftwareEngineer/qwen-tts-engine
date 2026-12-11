@@ -12,8 +12,8 @@
 
 ## Justificación por valor
 
-- **Texto por pasos:** el silencio interno más largo baja de 0,92 s a 0,14 s de mediana (16 semillas) y el TTFA de ~698 ms a ~406 ms, confirmado de oído. El texto completo en el prompt producía pausas largas a mitad de frase porque el modelo está entrenado con la entrega paso a paso.
-- **Talker INT8:** forzando los códigos de la implementación oficial, la diferencia mediana de logits frente a ella baja de 2,75 (Q4_0) a 1,04 (INT8), frente a 0,06 de BF16; en velocidad (frase larga) da RTF 0,65 frente a 0,62 (Q4_0) y 0,80 (BF16). De oído suena más natural que Q4_0 (entación plana y pronunciación degradada).
+- **Texto por pasos:** el silencio interno más largo baja de 0,92 s a 0,14 s de mediana (16 semillas) y el TTFA de ~698 ms a ~406 ms, confirmado de oído. El texto completo en el prompt produce pausas largas a mitad de frase porque el modelo está entrenado con la entrega paso a paso.
+- **Talker INT8:** forzando los códigos de la implementación oficial, la diferencia mediana de logits frente a ella baja de 2,75 (Q4_0) a 1,04 (INT8), frente a 0,06 de BF16; en velocidad (frase larga) da RTF 0,65 frente a 0,62 (Q4_0) y 0,80 (BF16). De oído suena más natural que Q4_0 (entonación plana y pronunciación degradada).
 
 ## Límite vigente: laringalización de la última sílaba
 

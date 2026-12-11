@@ -24,7 +24,7 @@ Los cuatro modos de entrega (CLI con `-o`, CLI con `--stdout`, `/v1/tts` y `/v1/
 ## Justificación por valor
 
 - **Inicio:** en español el silencio inicial baja de 480 a 40 ms de mediana y 27 de 36 síntesis empiezan con voz en ≤80 ms; en inglés, 18 de 18. Descartar no cambia el resto del audio (idéntico bit a bit tras la rampa de entrada en texto plano con ritmo efectivo 1), no introduce chasquidos y lo descartado no pasa de −96 dB. En el marcado, las pausas entre tramos se acercan a lo pedido. Prohibir la cadena al Talker se descartó porque obliga a un arranque que el modelo no elegiría y se oyó un chasquido.
-- **Final:** con 2 frames retenidos, «Hola mundo» con voz clonada termina a −65 dB (con 1 frame seguía cortado a −41 dB) y se oye completo; donde ya había silencio los frames retenidos siguen en silencio, así que la retención no hace hablar al modelo. El PCM solo cambia en los últimos 40 ms originales más hasta 160 ms nuevos. Los textos sin punto final cierran con entonación natural al añadirlo (3 de 3 anuncios escuchados).
+- **Final:** con 2 frames retenidos, «Hola mundo» con voz clonada termina a −65 dB (con 1 frame queda cortado a −41 dB) y se oye completo; donde ya había silencio los frames retenidos siguen en silencio, así que la retención no hace hablar al modelo. Frente a terminar en el primer EOS, la retención solo afecta a los últimos 40 ms de ese final y añade hasta 160 ms. Los textos sin punto final cierran con entonación natural al añadirlo (3 de 3 anuncios escuchados).
 
 ## Límites vigentes
 

@@ -60,7 +60,7 @@ Cuando un cliente necesite alternar voces entre peticiones seguidas, por ejemplo
 
 ### Qué es
 
-El hilo del decoder es co-crítico con el productor (Talker + Code Predictor). Ese hilo ejecuta el decoder (`SpeechDecoder`, en `sd_pool`) y además la etapa de estirado (`StretchSink`), que corre dentro de la entrega de cada chunk. Desglose de la v1.5.0 en el equipo de referencia: servidor persistente, `-j 4`, semilla 4 y medianas de 3 corridas por cada texto del corpus de `BASELINE.md` §4, con los hashes de referencia reproducidos antes de medir:
+El hilo del decoder es co-crítico con el productor (Talker + Code Predictor). Ese hilo ejecuta el decoder (`SpeechDecoder`, en `sd_pool`) y además la etapa de estirado (`StretchSink`), que corre dentro de la entrega de cada chunk. Desglose en el equipo de referencia: servidor persistente, `-j 4`, semilla 4 y medianas de 3 corridas por cada texto del corpus de `BASELINE.md` §4, con los hashes de referencia reproducidos antes de medir:
 
 | Etapa | ms por frame generado |
 |---|---|
@@ -71,7 +71,7 @@ El hilo del decoder es co-crítico con el productor (Talker + Code Predictor). E
 
 El tiempo de pared no cambia al quitar el estirado (diferencia ≤ 0,09 s por texto): hoy marca el ritmo el productor, pero el hilo del decoder está a su altura, así que acelerar solo una de las dos ramas apenas mueve la pared. El vaciado tras el último frame es de 173–250 ms y la cola máxima, de 4–8 frames (nunca más de un chunk). En locuciones largas cada frame entrega ~100 ms de audio, así que el hilo del decoder fija en ellas un techo de RTF de ~0,47, más el prefill y el vaciado, que son fijos; en esa medición `es-larga` dio 0,508.
 
-Dentro del decoder, sobre el mismo código de `speech_decoder.rs` y de los kernels que la v1.5.0, los cuatro bloques de upsample concentran ~84 % del tiempo. Dentro de cada bloque residual, la `conv1` dilatada de 7 taps consume ~78 % (~50 % del decoder completo); es una convolución completa `[ch, ch, 7]`, no depthwise. El decoder mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus.
+Dentro del decoder, sobre el código vigente de `speech_decoder.rs` y de los kernels, los cuatro bloques de upsample concentran ~84 % del tiempo. Dentro de cada bloque residual, la `conv1` dilatada de 7 taps consume ~78 % (~50 % del decoder completo); es una convolución completa `[ch, ch, 7]`, no depthwise. El decoder mueve sus pesos a ~1,07 GB/s, muy por debajo del ritmo de un `matvec`, así que su límite son los FLOP de la convolución dilatada, no el bus.
 
 ### Por qué no se hace ahora
 
@@ -113,7 +113,7 @@ El desempaquetado del kernel Q4_0 usa inserciones de 128 bits; procesar dos bloq
 
 ### Lo que ya está decidido
 
-- El techo estimado con el modelo de bytes por segundo quedó refutado por medición directa: el kernel está limitado por ALU, no por bus. Toda propuesta debe medirse en Gpesos/s por kernel, no en GB/s.
+- El kernel está limitado por ALU, no por bus (medido directamente): el modelo de bytes por segundo no predice su techo. Toda propuesta debe medirse en Gpesos/s por kernel, no en GB/s.
 
 ### Lo que falta por analizar
 
@@ -143,7 +143,7 @@ La caché KV del Talker crece linealmente con la duración, y su tráfico acumul
 
 ### Lo que falta por analizar
 
-- El punto donde la KV supera al resto de términos en el equipo de referencia y el efecto de una ventana/sumidero sobre la calidad en textos largos. Medido en laboratorio de oportunidades: el Talker pasa de 16,6 ms/f (282 frames) a 19,9 (814), 26,5 (1750) y 74,1 (7506), con el Code Predictor plano (~33→28 ms/f); un prototipo por compactación con sumidero (prompt y tokens de texto) reprodujo los hashes publicados con el tope inactivo y bajó el Talker a 23,8 ms/f a 2193 frames, pero en un texto de estrés de 24 frases repetidas la adherencia verbal por ASR se degradó tras la primera expulsión (353 frente a 254 palabras faltantes; limpieza idéntica). Se mantiene diferida hasta que existan locuciones largas reales y pueda validarse en texto variado.
+- El punto donde la KV supera al resto de términos en el equipo de referencia y el efecto de una ventana/sumidero sobre la calidad en textos largos. Escalado medido: el Talker pasa de 16,6 ms/f (282 frames) a 19,9 (814), 26,5 (1750) y 74,1 (7506), con el Code Predictor plano (~33→28 ms/f); un prototipo por compactación con sumidero (prompt y tokens de texto) reproduce los hashes publicados con el tope inactivo y baja el Talker a 23,8 ms/f a 2193 frames, pero en un texto de estrés de 24 frases repetidas la adherencia verbal por ASR se degrada tras la primera expulsión (353 frente a 254 palabras faltantes; limpieza idéntica). Se mantiene diferida hasta que existan locuciones largas reales y pueda validarse en texto variado.
 
 ### Trabajo que supone
 
