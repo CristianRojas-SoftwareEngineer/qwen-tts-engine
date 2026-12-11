@@ -4,6 +4,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+### Añadido
+
+- **Decisión de acotación de idiomas (ADR-010):** el diseño, la medición y la documentación se acotan a español e inglés por coste de evaluación, mientras el contrato acepta los diez idiomas del modelo y la voz clonada sintetiza en cualquiera de ellos con solo cambiar el idioma pedido. Verificado a la escucha con la voz `default` en los diez idiomas; extender el producto a los diez no requiere rediseño, solo mediciones y documentación. [ADR-010](docs/adr/010-acotacion-de-idiomas.md).
+
 ## [2.1.1] — 2026-12-11
 
 ### Cambiado
