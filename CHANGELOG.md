@@ -4,6 +4,19 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+## [2.1.0] — 2026-12-11
+
+### Añadido
+
+- **Referencia de clonación en cualquier formato de audio:** `--ref-audio` y `clone_voice` aceptan WAV de cualquier frecuencia, número de canales y profundidad (entera o flotante), FLAC, MP3, Ogg Vorbis y M4A (AAC o ALAC). El motor decodifica, mezcla a mono y remuestrea a 24 kHz por su cuenta; un archivo con pista de vídeo u otro formato no admitido se rechaza con un mensaje que nombra los formatos admitidos, sin remitir a herramientas externas. Decisión y evidencia en [ADR-009](docs/adr/009-reference-audio-input.md).
+
+### Cambiado
+
+- **Método de conversión de la referencia:** un único lector (`load_reference_audio`) con mezcla a mono que protege la contrafase y remuestreo síncrono de 1024 puntos en flotante a 24 kHz; un WAV mono de 16 bits a 24 kHz produce exactamente las mismas muestras que antes.
+- **Voz `default` regenerada:** el x-vector incorporado se reproduce byte a byte desde `assets/Speech Sampler.wav` con el lector del motor (antes dependía de una conversión externa no documentada); SHA-256 `14015110…933b3c`, norma 10,9431.
+- **Audio de referencia:** cambian los seis hashes (inglés: corta `98e42319c3ec4dc7`, intermedia `dcd86ddb85dfc0bc`, larga `d39f0bc17f337487`; español: corta `81b83e0941c6936a`, intermedia `711cab6cad6fde0d`, larga `41561a7467a5485c`) y sus duraciones (2,88 s, 8,06 s, 12,74 s, 3,07 s, 7,83 s, 15,06 s).
+- **Regla de herencia del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) §9 hereda la velocidad y los requisitos cuando una versión solo cambia la voz incorporada y los fotogramas por segundo de audio coinciden dentro del suelo de ruido entre semillas; §8.1, §10.2 y §11.1 se heredan de la 2.0.0.
+
 ### Cambiado
 
 - **Medición de plataformas en CI:** el flujo `measure` mide el corpus completo sin carga y con la carga sintética de referencia, con puerta de determinismo, en Linux x86_64, Linux ARM64, macOS ARM64 y Windows x86_64, y resume la mediana por texto y el veredicto de tiempo real de cada máquina ([`docs/BASELINE.md`](docs/BASELINE.md) §11).
@@ -136,7 +149,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.0.0...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.4.0...v1.5.0

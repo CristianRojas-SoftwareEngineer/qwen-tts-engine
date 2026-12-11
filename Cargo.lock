@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "qwen-app"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "qwen-core",
  "qwen-engine",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "qwen-core"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "memmap2",
  "safetensors",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "qwen-engine"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "qwen-core",
  "qwen-kernels",
@@ -230,7 +230,7 @@ dependencies = [
 
 [[package]]
 name = "qwen-kernels"
-version = "2.0.0"
+version = "2.1.0"
 
 [[package]]
 name = "regex-lite"
