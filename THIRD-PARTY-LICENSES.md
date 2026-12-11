@@ -34,6 +34,35 @@ Versiones del `Cargo.lock`. Los crates `serde_derive`, `syn`, `quote`, `proc-mac
 | `serde_core` | 1.0.229 | Todas | MIT OR Apache-2.0 | MIT |
 | `serde_json` | 1.0.154 | Todas | MIT OR Apache-2.0 | MIT |
 | `zmij` | 1.0.23 | Todas | MIT | MIT |
+| `windowfunctions` | 0.1.1 | Todas | MIT | MIT |
+| `symphonia-metadata` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-format-riff` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-format-ogg` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-format-isomp4` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-core` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-common` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-codec-vorbis` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-codec-pcm` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-codec-alac` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-codec-aac` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-bundle-mp3` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia-bundle-flac` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `symphonia` | 0.6.1 | Todas | MPL-2.0 | MPL-2.0 |
+| `smallvec` | 1.16.6 | Todas | MIT OR Apache-2.0 | MIT |
+| `rubato` | 5.1.1 | Todas | MIT OR Apache-2.0 | MIT |
+| `regex-lite` | 0.1.9 | Todas | MIT OR Apache-2.0 | MIT |
+| `num-traits` | 0.2.19 | Todas | MIT OR Apache-2.0 | MIT |
+| `num-integer` | 0.1.47 | Todas | MIT OR Apache-2.0 | MIT |
+| `num-complex` | 0.4.6 | Todas | MIT OR Apache-2.0 | MIT |
+| `log` | 0.4.35 | Todas | MIT OR Apache-2.0 | MIT |
+| `lazy_static` | 1.5.1 | Todas | MIT OR Apache-2.0 | MIT |
+| `extended` | 0.1.0 | Todas | MIT | MIT |
+| `bytemuck` | 1.25.2 | Todas | Zlib OR Apache-2.0 OR MIT | MIT |
+| `bitflags` | 2.13.2 | Todas | MIT OR Apache-2.0 | MIT |
+| `audio-codec-algorithms` | 0.8.1 | Todas | 0BSD OR Apache-2.0 | 0BSD |
+| `audioadapter-sample` | 5.2.0 | Todas | MIT OR Apache-2.0 | MIT |
+| `audioadapter-buffers` | 5.2.0 | Todas | MIT OR Apache-2.0 | MIT |
+| `audioadapter` | 5.0.0 | Todas | MIT OR Apache-2.0 | MIT |
 
 ## Biblioteca estándar de Rust
 
@@ -60,7 +89,7 @@ La biblioteca estándar de Rust 1.96.0, la versión que fija `rust-toolchain.tom
 
 ### MIT
 
-Aplica a: `itoa`, `libc`, `memmap2`, `serde`, `serde_core`, `serde_json`, `zmij` y, de la biblioteca estándar de Rust, a todos los crates de su tabla salvo `adler2`, `foldhash` y `memchr`. (`memchr` usa el texto de la sección siguiente.)
+Aplica a: `audioadapter`, `audioadapter-buffers`, `audioadapter-sample`, `bitflags`, `bytemuck`, `extended`, `itoa`, `lazy_static`, `libc`, `log`, `memmap2`, `num-complex`, `num-integer`, `num-traits`, `regex-lite`, `rubato`, `serde`, `serde_core`, `serde_json`, `smallvec`, `windowfunctions`, `zmij` y, de la biblioteca estándar de Rust, a todos los crates de su tabla salvo `adler2`, `foldhash` y `memchr`. (`memchr` usa el texto de la sección siguiente.)
 
 Avisos de copyright:
 
@@ -77,6 +106,15 @@ Avisos de copyright:
 - `itoa` y `zmij`: sin aviso de copyright en el texto; autores: David Tolnay <dtolnay@gmail.com>
 - `serde` y `serde_core`: sin aviso de copyright en el texto; autores: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - `serde_json`: sin aviso de copyright en el texto; su `Cargo.toml` no declara autores
+
+- `audioadapter`, `audioadapter-buffers` y `audioadapter-sample`: Copyright (c) 2026 Henrik Enquist
+- `bitflags`, `log`, `num-complex`, `num-integer`, `num-traits` y `regex-lite`: Copyright (c) 2014 The Rust Project Developers
+- `bytemuck`: Copyright (c) 2019 Daniel "Lokathor" Gee
+- `extended`: Copyright 2022 Dietrich Epp (texto en la sección siguiente, «MIT (`extended`)»)
+- `lazy_static`: sin línea de copyright en su `LICENSE-MIT`; autor: Denis Kolodin
+- `rubato`: Copyright (c) 2020 Henrik Enquist
+- `smallvec`: Copyright (c) 2018 The Servo Project Developers
+- `windowfunctions`: Copyright (c) 2025 Henrik Enquist
 
 Texto (el de `LICENSE-MIT` de `itoa`; el de los demás crates de esta sección dice lo mismo salvo la línea de copyright y los saltos de línea):
 
@@ -105,6 +143,32 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+```
+
+### MIT (`extended`)
+
+Aplica a: `extended`.
+
+```text
+Copyright 2022 Dietrich Epp
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### MIT (`memchr`)
@@ -457,7 +521,7 @@ the following restrictions:
 
 ### 0BSD
 
-Aplica a: `adler2`.
+Aplica a: `adler2` y `audio-codec-algorithms`. `audio-codec-algorithms`: Copyright (c) 2024-2025 The Contributors of Audio Codec Algorithms (el aviso de la línea siguiente es el de `adler2`).
 
 ```text
 Copyright (C) Jonas Schievink <jonasschievink@gmail.com>
@@ -473,6 +537,14 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
 AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
+
+### MPL-2.0
+
+Aplica a: todos los crates `symphonia*` de la tabla (decodificadores, formatos y núcleo). Su texto es el de `LICENSE` de este repositorio, que es el mismo texto oficial de la Mozilla Public License 2.0 que traen esos crates en su archivo `LICENSE`.
+
+Avisos de copyright:
+
+- Crates `symphonia*`: Copyright (c) 2019-2026 The Project Symphonia Developers
 
 ### BSD-3-Clause (OpenBLAS)
 
