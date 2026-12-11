@@ -22,7 +22,7 @@ La funcionalidad consiste en que el campo `voice` elija la voz de cada petición
 
 - **Ningún cliente necesita hoy alternar voces a menudo.** El uso previsto es una sola voz activa, que cambia de forma ocasional.
 - **El beneficio de cada cambio es pequeño:** evita reiniciar el servidor, es decir, la carga del modelo (624 ms en el equipo de referencia, Ryzen 7 5825U) y el calentamiento previo a aceptar conexiones (~1 s); unos 1,5 s en total, según esa suma.
-- **El coste no lo es:** una opción nueva, un cambio en la validación de la petición y varios casos límite sin analizar (abajo).
+- **El coste no lo es:** una opción nueva, un cambio en la validación de la petición, el listado del catálogo en cada petición y un caso límite sin analizar (abajo).
 
 ### Cuándo retomarla
 
@@ -30,31 +30,30 @@ Cuando un cliente necesite alternar voces entre peticiones seguidas, por ejemplo
 
 ### Lo que ya está decidido
 
-- Nueva opción `--voices-dir <carpeta>`, solo válida con `--serve` (si no, el proceso sale con `1` antes de cargar el modelo); la carpeta debe existir al arrancar.
-- El campo `voice` es un **nombre** que resuelve a `<carpeta>/<nombre>.qvoice`, también para `default`. El archivo se lee en cada petición (un `.qvoice` v7 ocupa 4116 bytes), después de validar la petición y antes de enviar la cabecera, para que una voz recién creada sirva sin reiniciar.
-- Nombres admitidos: letras ASCII, dígitos, `.`, `_` y `-`, distintos de `.` y `..`, tal cual y sin pasar a minúsculas. Así no hay forma de leer fuera de la carpeta.
-- Con `voice` y sin `--voices-dir`, `400`. Un nombre con otra forma, un archivo inexistente o ilegible y una versión de `.qvoice` no válida también son `400`, con la clave `error`: son errores de la petición.
-- Sin `voice`, se usa la voz de arranque, y el audio de esas peticiones no cambia.
+- **Catálogo de voces del servidor.** Lo forman la voz incorporada `default` (siempre), la voz de arranque (la de `--load-voice`, o la clonada con `--ref-audio`) y, con la opción nueva `--voices-dir <carpeta>`, los `.qvoice` de esa carpeta. Cada voz se llama como hoy: la incorporada, `default`; las demás, como su archivo sin la extensión, con la misma regla y el mismo filtro de extensión que `--list-voices`.
+- **`--voices-dir`** solo es válida con `--serve` (si no, el proceso sale con `1` antes de cargar el modelo) y la carpeta debe existir al arrancar.
+- **Una sola regla para `voice`, con o sin carpeta:** si viene, se busca en el catálogo sin distinguir mayúsculas, como hoy; si no está, `400` con la clave `error`. Sin `voice`, se usa la voz de arranque, y el audio de esas peticiones no cambia.
+- **Resolución por listado:** en cada petición con `voice` el servidor lista la carpeta (lectura de directorio, como `--list-voices`) y compara el nombre pedido con los nombres listados; el texto del cliente nunca se convierte en una ruta. Así no hay forma de leer fuera de la carpeta, no influyen los nombres reservados de Windows ni los enlaces que apunten fuera, y las mayúsculas se tratan igual en Windows y en Linux.
+- **El archivo se lee en cada petición** (un `.qvoice` v7 ocupa 4116 bytes), después de validar la petición y antes de enviar la cabecera, para que una voz recién creada o reemplazada sirva sin reiniciar. Un archivo ilegible, a medio escribir (el lector exige los 4116 bytes) o de otra versión da `400`.
+- **Ambigüedad:** si dos voces distintas del catálogo tienen el mismo nombre sin distinguir mayúsculas, la petición que lo pide da `400`; si la ambigüedad existe al arrancar, el proceso sale con `1`. La voz de arranque cargada desde un archivo de la propia carpeta es la misma entrada, no una ambigüedad. El nombre `default` queda reservado para la voz incorporada: un `default.qvoice` en la carpeta no forma parte del catálogo y el servidor lo avisa al arrancar.
+- **`GET /v1/voices`** devuelve el catálogo completo con la forma de hoy (`{"voices":[{"name","language"}]}`), leído en el momento de la petición.
+- **Sin estado por voz:** una voz solo aporta el x-vector, el idioma y la compensación de tempo (`Voice` en `crates/qwen-engine/src/voice.rs`), así que el calentamiento con la voz de arranque sirve para cualquier otra.
 - El idioma sigue la regla única del motor: el pedido; si no hay, el de la voz; y si tampoco, español.
-- Descartado que `voice` lleve la ruta absoluta del archivo (expone rutas del cliente) y un registro de voces fijado al arrancar (añadir una voz exigiría reiniciar).
+- Descartado que `voice` lleve una ruta (expone rutas del cliente y obliga a validar caminos) y un registro de voces fijado al arrancar (añadir una voz exigiría reiniciar).
 
 ### Lo que falta por analizar
 
-- **Mayúsculas en Windows:** el sistema de archivos no las distingue, así que `Default` y `default` abrirían el mismo archivo, y en Linux no.
-- **Nombres reservados de Windows** (`CON`, `NUL`, `AUX`, `COM1`…), que abren dispositivos.
-- **Enlaces simbólicos** dentro de la carpeta que apunten fuera de ella.
-- **Archivo a medio escribir** si el cliente reemplaza una voz mientras el servidor la lee, y si el archivo abierto bloquea ese reemplazo en Windows.
-- **`GET /v1/voices`:** hoy devuelve la voz cargada; con una carpeta de voces, devolver solo la de arranque sería incoherente.
-- **Calentamiento:** hoy se hace con la voz de arranque; comprobar que basta para la primera petición con otra voz.
+- **Reemplazo de un archivo abierto en Windows:** si el servidor lee una voz en el instante en que el cliente la reemplaza, comprobar si la lectura bloquea el reemplazo o si el cliente recibe un error de acceso.
 
 ### Trabajo que supone
 
 - `crates/qwen-app/src/cli.rs`: la opción, su regla y la ayuda.
-- `crates/qwen-app/src/server/validation.rs`: `ValidatedTtsRequest::parse` deja de comparar `voice` con la voz cargada (pierde su parámetro `loaded_voice_name`) y valida la forma del nombre.
-- `crates/qwen-app/src/server/mod.rs` y `http.rs`: `ServerContext` guarda además la carpeta de voces, y `prepare` construye el `Synthesizer` con la voz de la petición o con la de arranque.
-- Pruebas de integración con el binario: dos peticiones con voces distintas sin reiniciar dan cada una el mismo PCM que la CLI con `--load-voice` de ese archivo; una petición sin `voice` vuelve a la voz de arranque; un archivo reemplazado entre dos peticiones se usa en la segunda; `voice` sin `--voices-dir` y `voice: "../x"` dan `400`.
-- Documentación: `docs/INTERFACE_CONTRACT.md` (opción, campo `voice` y validación), `docs/ARCHITECTURE.md` (servidor) y el README (sección del servidor y su ejemplo de `curl`, que envía `"voice":"default"`).
-- Versión: compatible para los clientes que no envían `voice`, así que es una versión menor. Los que envían `voice` con el nombre de la voz cargada y arrancan el servidor sin `--voices-dir` recibirían `400`; antes de publicarla hay que decidir si eso se mantiene (versión mayor) o si, sin `--voices-dir`, se sigue aceptando el nombre de la voz de arranque.
+- `crates/qwen-app/src/modes/voice_cmd.rs`: el listado de `.qvoice` de una carpeta pasa a una función compartida por `--list-voices` y el servidor, para que ambos nombren las voces igual.
+- `crates/qwen-app/src/server/validation.rs`: `ValidatedTtsRequest::parse` busca `voice` en los nombres del catálogo en vez de compararlo con la voz cargada.
+- `crates/qwen-app/src/server/mod.rs` y `http.rs`: `ServerContext` guarda la voz de arranque y la carpeta; `prepare` construye el `Synthesizer` con la voz resuelta del catálogo, y `handle_voices` devuelve el catálogo.
+- Pruebas de integración con el binario: dos peticiones con voces distintas de la carpeta, sin reiniciar, dan cada una el mismo PCM que la CLI con `--load-voice` de ese archivo; `default` sintetiza con la voz incorporada aunque se arrancara con `--load-voice`; una petición sin `voice` usa la voz de arranque; un archivo reemplazado entre dos peticiones se usa en la segunda; un nombre ausente o ambiguo da `400`; `GET /v1/voices` lista el catálogo; sin `--voices-dir`, el nombre de la voz de arranque en cualquier combinación de mayúsculas sigue sintetizando con ella.
+- Documentación: `docs/INTERFACE_CONTRACT.md` (opción, campo `voice`, `GET /v1/voices` y validación), `docs/ARCHITECTURE.md` (servidor) y el README (sección del servidor).
+- Versión menor: sin `--voices-dir` el campo `voice` mantiene su regla, y que `default` sea alcanzable con `--load-voice` amplía el contrato sin romper a ningún cliente.
 
 ## Acelerar el decoder: las convoluciones de upsample son el primer objetivo
 
