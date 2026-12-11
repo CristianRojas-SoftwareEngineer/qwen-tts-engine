@@ -19,7 +19,7 @@ Código fuente
 El código fuente está en
 https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine. El de
 cada versión publicada está en su tag (por ejemplo, `v1.0.0`) y en el archivo
-`qwen-tts-engine-<versión>-src.tar.gz` de su release. Quien redistribuya el
+`qwen-tts-engine-v<versión>-src.tar.gz` de su release. Quien redistribuya el
 binario debe conservar este aviso o indicar de otro modo dónde obtener el
 código fuente (MPL-2.0 §3.2).
 

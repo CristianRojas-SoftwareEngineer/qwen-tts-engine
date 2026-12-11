@@ -44,10 +44,10 @@ Las releases están en [GitHub Releases](https://github.com/CristianRojas-Softwa
 
 | Sistema | Paquete |
 |---|---|
-| Windows x86_64 | `qwen-tts-engine-<versión>-x86_64-pc-windows-gnu.zip` |
-| Linux x86_64 | `qwen-tts-engine-<versión>-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux ARM64 | `qwen-tts-engine-<versión>-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS ARM64 | `qwen-tts-engine-<versión>-aarch64-apple-darwin.tar.gz` |
+| Windows x86_64 | `qwen-tts-engine-v<versión>-x86_64-pc-windows-gnu.zip` |
+| Linux x86_64 | `qwen-tts-engine-v<versión>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM64 | `qwen-tts-engine-v<versión>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS ARM64 | `qwen-tts-engine-v<versión>-aarch64-apple-darwin.tar.gz` |
 
 Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENSE`, `NOTICE` y `THIRD-PARTY-LICENSES.md`.
 
@@ -93,7 +93,7 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 Notas sobre estas cifras:
 - **Búfer inicial.** En tiempo real, el cliente de *streaming* puede reproducir sin cortes tras esperar como mucho unos 0,8 s sin carga con 8 o 6 núcleos (unos 1,2 s con 4); un cliente que reproduce cada envío nada más llegar nota cortes en cuanto el equipo va justo.
 - **Núcleos físicos, no hilos.** En Windows el motor se fija a un hilo lógico por núcleo físico dentro de su afinidad. Con menos núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU.
-- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 8 núcleos, `-j 4` rinde mejor que `-j 6`. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` sin carga y con un hilo de carga en la mayoría de textos, aunque el texto más exigente va algo peor; con carga ninguno de los dos llega a tiempo real.
+- **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 8 núcleos, `-j 4` rinde mejor que `-j 6` sin carga y con un hilo de carga. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` sin carga y con un hilo de carga en la mayoría de textos, aunque el texto más exigente va algo peor; con carga ninguno de los dos llega a tiempo real.
 - **Sin AVX2**, el motor usa la ruta escalar, mucho más lenta, que no llega a tiempo real ni en el equipo de referencia.
 - **Memoria.** Pico de memoria comprometida privada de 1 340 MiB y pico de *working set* de 2 351 MiB (CLI, frase larga), que incluye los pesos del modelo mapeados desde el disco. El motor está limitado por el ancho de banda de memoria, por eso se recomienda doble canal.
 

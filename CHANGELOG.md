@@ -4,6 +4,11 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+### Corregido
+
+- **Determinismo y `-j`:** el contrato de uso y el contrato numérico precisan que el mismo audio exige también el mismo `-j`, porque el número de hilos fija el orden de reducción de BLAS; con otro `-j` el audio es otro, igual de determinista.
+- **Nombres de los paquetes de la release:** la documentación los nombra con la `v` del tag (`qwen-tts-engine-v<versión>-<triple>`), como los genera la CI.
+
 ## [2.0.0] — 2026-12-11
 
 ### Cambios incompatibles
@@ -20,8 +25,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 - **Núcleos dentro de la afinidad:** en Windows el motor contaba todos los núcleos físicos del sistema aunque la afinidad heredada del proceso permitiera menos; ahora cuenta solo los que puede usar, y elige por núcleo su hilo más bajo permitido.
 - **RTF del log:** la línea `Audio:` dividía el tiempo de síntesis entre el audio previo al estirado; ahora muestra los segundos entregados y el RTF sobre ellos, la misma definición que el servidor y el baseline.
 - **Requisitos del README:** se retiran las cifras de rendimiento publicadas tras la 1.6.0, que mezclaban el RTF sobre el audio previo al estirado (las de CircleCI) con mediciones del servidor sin el protocolo del baseline y negaban por error el tiempo real de Windows con 4 núcleos en CircleCI; las cifras vigentes salen del baseline de esta versión.
-- **Foto del baseline 1.6.0:** [`docs/BASELINE.md`](docs/BASELINE.md) publica la comparación medida con los binarios de ambos tags: el inicio sin cortes baja de 94 a 218 ms en los seis textos y el hueco máximo entre chunks no cambia de forma consistente (solo sube en la frase corta en inglés), en vez de la regresión del hueco que daba una tanda anterior. ADR-008 y la entrada de la 1.6.0 recogen las mismas cifras.
-- **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto de la 1.6.0 publica sus valores con esa definición.
+- **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto del baseline publica sus valores con esa definición.
 - **Textos en español de la CLI:** la ayuda nombra los valores de cada opción en español (`<ruta>`, `<texto>`, `<entero>`, `<decimal>`, `<nombre>`, `<segundos>`, `<directorio>`, `<puerto>`), y el rechazo de un `.qvoice` de otra versión escribe «versión» con tilde.
 
 ## [1.6.0] — 2026-12-10
