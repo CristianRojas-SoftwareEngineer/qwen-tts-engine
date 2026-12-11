@@ -839,11 +839,15 @@ fn contract_with_model() {
         }
         thread::sleep(Duration::from_millis(500));
         drop(s);
+        // Tras la desconexión, el productor para antes del siguiente fotograma, pero el decoder
+        // termina el chunk que tiene en curso (hasta 10 frames): en una máquina virtual lenta eso
+        // pasa de 2 s. El límite separa la cancelación de una síntesis llevada hasta el final,
+        // que con los ~40 s de audio del texto largo tarda ~10 s en la máquina más rápida.
         let t = Instant::now();
         let health = get(port, "/v1/health");
         assert_eq!(health.status, 200);
         assert!(
-            t.elapsed() < Duration::from_secs(2),
+            t.elapsed() < Duration::from_secs(5),
             "/v1/health tardó {:?} tras la desconexión",
             t.elapsed()
         );
