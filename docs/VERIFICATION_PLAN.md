@@ -75,7 +75,7 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
   - `--caps` y `--self-test`.
 - **`measure`**: a mano, con el parámetro de pipeline `measure = true`, desde la web de CircleCI («Trigger Pipeline») o desde la API v2. Ejecuta `scripts/ci-measure-rtf.sh`:
   - `--caps` y `--self-test`;
-  - 3 síntesis de la frase corta y la larga (voz `default`, inglés, `-j 4 --seed 4`), con RTF sobre el audio entregado, tiempos por etapa, TTFA y hash del PCM.
+  - 3 síntesis de la frase corta y la larga (voz `default`, inglés, `-j 4 --seed 4`), con RTF sobre el audio entregado, tiempos por etapa, TTFA y hash del PCM. Qué miden esas cifras y cómo se interpretan está en [`BASELINE.md`](BASELINE.md) §11.
 - **`kernels`**: a mano, con `kernels = true`, en Linux ARM64, macOS ARM64 y Windows x86_64. Compara `QWEN_KERNELS=auto` con `QWEN_KERNELS=scalar`, intercalados por corrida (`scripts/ci-compare-kernels.sh`): tiempos, RTF y hash del PCM de cada ruta, y el número de rutas SIMD que pasan el `--self-test`.
 
 - **`release-dry-run`**: a mano, con `release_dry_run = true` (la API v2 con `{"branch": "main", "parameters": {"release_dry_run": true}}`, o «Trigger Pipeline»); con ese parámetro el workflow `test` no corre. Es la release completa salvo la publicación:

@@ -17,6 +17,8 @@ Un **baseline** es un conjunto congelado e identificable formado por:
 
 Solo puede ser baseline una versión **publicada** (con tag) y **reproducible** en el equipo de referencia. Un commit sin publicar, una candidata de laboratorio y una rama de trabajo no son baselines: son candidatas que se miden contra el baseline vigente.
 
+El baseline de una release puede medirse sobre su **commit candidato**, el que ya declara la versión, siempre que entre ese commit y el tag solo entre documentación (ningún cambio en `crates/`, `scripts/`, `Cargo.toml`, `Cargo.lock` ni `.circleci/`) y que el binario construido desde el tag reproduzca los hashes de referencia. Así la release se publica con su baseline y sus requisitos ya medidos, y el código medido es el publicado.
+
 ## 2. Manifiesto del baseline vigente
 
 | Campo | Valor |
@@ -203,6 +205,26 @@ Sin recorte en ningún WAV (pico máximo 0,763, en `es-larga`; RMS entre 0,068 y
 ## 9. Cómo relevar el baseline
 
 Cuando una versión publicada suceda a este baseline: se reemplaza el manifiesto de §2 y la foto de §8 (nunca se acumulan fotos), se conserva intacta la definición y el protocolo de §1–§7 salvo que la propia definición cambie por una decisión nueva, y el histórico queda en el CHANGELOG y en git. El scratchpad de la tanda y el registro de su worktree se eliminan al cerrar (§3, control 7). Antes de dar el relevo por válido se repite el protocolo de §7 contra el baseline saliente, con validación con una segunda semilla y confirmación por escucha de la candidata.
+
+**Identidad de PCM.** Si la candidata da exactamente los mismos hashes de PCM que el baseline saliente en los seis textos con las semillas 4 y 7, su audio es idéntico bit a bit: las métricas de calidad de §5.2–§5.6, el ASR y la escucha dan por construcción el mismo resultado, así que se heredan del saliente sin repetirse y la foto lo declara. La velocidad (§5.1) sí se repite con §7, porque depende del binario y no del audio.
+
+## 10. Requisitos de hardware en el equipo de referencia
+
+Responde si un equipo sintetiza en tiempo real según sus núcleos y la carga de fondo. Se mide en el equipo de referencia, limitando por afinidad los núcleos que ve el proceso; el motor cuenta solo los núcleos que esa afinidad permite, así que una configuración limitada a N núcleos se aproxima a un equipo de N núcleos de la misma microarquitectura (con la diferencia de que conserva la caché L3 y el ancho de banda de memoria del chip completo).
+
+### 10.1 Protocolo
+
+- **Matriz:** 8 núcleos con `-j 4` y `-j 6`; 6 núcleos con `-j 4`; 4 núcleos con `-j 4` y `-j 2`. Cada configuración, en tres condiciones de carga: sin carga, con 1 hilo y con 2 hilos de `scripts/SyntheticLoad.ps1` (`-ChunkMB 256`: cada hilo copia 256 MiB en bucle y satura ancho de banda de memoria). La carga arranca sobre todo el equipo antes de limitar la afinidad del servidor y se detiene al terminar su bloque.
+- **Medición:** la de §3 y §7, paso 4: servidor persistente por bloque con un calentamiento descartado, corpus completo de §4 en Buffer y Stream alternando el orden de los modos entre bloques, y pared, TTFA, inicio sin cortes, huecos y stalls medidos en el cliente.
+- **Repeticiones:** 5 bloques por celda, intercalados entre configuraciones para repartir la deriva térmica. La puerta de determinismo de §3 se abre en el primer bloque de cada configuración, y toda corrida comprueba además su hash contra la tabla de referencia: una corrida con otro hash invalida la tanda.
+- **Seguimiento:** una tanda larga informa cada 5 minutos del progreso, la celda en curso, las pendientes y el tiempo restante estimado; cada corrida se persiste al terminar (§3, control 7).
+- **La celda «8 núcleos, `-j 4`, sin carga»** es el brazo de la versión en la comparación §7 del relevo y no se mide dos veces.
+- **Veredicto:** una celda va en tiempo real si la mediana del RTF de cada texto y modo es menor que 1 y no hay stalls. El requisito recomendado se fija con carga.
+- **Memoria:** pico de memoria comprometida privada (`PeakPagefileUsage`) y pico de *working set* de la CLI con `es-larga`, `-j 4`, en una síntesis tras la carga del modelo.
+
+## 11. Mediciones de plataforma en CI
+
+El flujo `measure` de CircleCI (`scripts/ci-measure-rtf.sh`) mide en máquinas virtuales macOS ARM64 (`m4pro.medium`), Linux ARM64 (`arm.large`) y Windows x86_64 de 4 núcleos (`large`), solo sin carga: `--caps`, `--self-test` y 3 síntesis de la frase corta y la larga en inglés con la voz `default`, `-j 4` y semilla 4, con el RTF de la línea `Audio:` del log (tiempo de síntesis entre el audio entregado, el mismo RTF de §3 pero medido en el proceso y no en un cliente HTTP). Sus cifras dan el veredicto de cada plataforma y **no se comparan con el equipo de referencia**: otra máquina, otra carga del sistema, otros textos y otro punto de medida.
 
 ## Anexo A. Reproducción mínima
 
