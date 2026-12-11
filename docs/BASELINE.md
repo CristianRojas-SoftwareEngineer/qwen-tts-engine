@@ -219,6 +219,7 @@ Responde si un equipo sintetiza en tiempo real según sus núcleos y la carga de
 - **La celda «8 núcleos, `-j 4`, sin carga»** es el brazo de la versión en la comparación §7 del relevo y no se mide dos veces.
 - **Veredicto:** una celda va en tiempo real si la mediana del RTF es menor que 1 en los seis textos y los dos modos. El inicio sin cortes máximo es el búfer que necesita un cliente para no cortarse nunca, y los stalls (§3) cuentan los cortes que notaría un cliente que reproduce cada envío nada más llegar, sin búfer; ambos se publican junto al veredicto. El requisito recomendado se fija con carga.
 - **Memoria:** pico de memoria comprometida privada (`PeakPagefileUsage`) y pico de *working set* de la CLI con `es-larga`, `-j 4`, en una síntesis tras la carga del modelo.
+- **Cota sin AVX2:** una CPU x86-64 sin AVX2 o FMA usa los kernels escalares del motor. Se acota midiendo esos kernels forzados (`QWEN_KERNELS=scalar`) en el equipo de referencia con 8 núcleos, `-j 4` y sin carga, con el mismo protocolo (5 bloques, corpus completo en ambos modos). Su PCM es otro, determinista, así que la puerta usa el hash de su propia configuración. OpenBLAS conserva el kernel de la CPU de referencia, de modo que la cifra es la cota optimista: una CPU real sin AVX2 también hace más lento lo que calcula OpenBLAS.
 
 ### 10.2 Resultados de la 2.0.0
 
@@ -245,23 +246,27 @@ Medianas de 5 bloques por celda sobre el corpus completo, en ambos modos, con el
 - **Requisito con carga:** con un hilo de carga van en tiempo real 8 núcleos (peor texto 0,891) y 6 núcleos al límite (0,985); 4 núcleos no. Con dos hilos de carga ninguna configuración llega. El texto más exigente es siempre `es-corta`.
 - **Hilos:** con 8 núcleos, `-j 4` es mejor que `-j 6` sin carga y con un hilo de carga (12 de 12 textos y modos; medianas −0,058 y −0,036), y con dos hilos `-j 6` gana por poco (8 de 12, mediana −0,008) sin que ninguno llegue a tiempo real. Con 4 núcleos, `-j 2` es mejor que `-j 4` sin carga y con un hilo (8 de 12; medianas −0,019 y −0,038) y peor con dos (11 de 12, mediana +0,030); con un hilo de carga ninguno de los dos llega a tiempo real.
 - **Búfer:** sin carga basta esperar como mucho 0,8 s (8 y 6 núcleos) o 1,2 s (4 núcleos) para reproducir sin cortes; un cliente que reproduce cada envío nada más llegar nota cortes en cuanto el equipo va justo.
+- **Cota sin AVX2** (binario publicado de la 2.0.0, kernels escalares forzados, 8 núcleos, sin carga): RTF entre 2,44 y 2,73 según texto y modo (medianas), entre 4,3 y 5 veces el de los kernels AVX2 en el mismo equipo. Ni en el mejor caso hay tiempo real sin AVX2 o FMA.
 - **Memoria** (CLI, `es-larga`, `-j 4`, mediana de 3): pico de memoria comprometida privada 1 340 MiB y pico de *working set* 2 351 MiB, que incluye los pesos del modelo mapeados desde el disco.
 
 ## 11. Mediciones de plataforma en CI
 
-El flujo `measure` de CircleCI (`scripts/ci-measure-rtf.sh`) mide en máquinas virtuales macOS ARM64 (`m4pro.medium`), Linux ARM64 (`arm.large`) y Windows x86_64 de 4 núcleos (`large`), solo sin carga: `--caps`, `--self-test` y 3 síntesis de la frase corta y la larga en inglés con la voz `default`, `-j 4` y semilla 4, con el RTF de la línea `Audio:` del log (tiempo de síntesis entre el audio entregado, el mismo RTF de §3 pero medido en el proceso y no en un cliente HTTP). Sus cifras dan el veredicto de cada plataforma y **no se comparan con el equipo de referencia**: otra máquina, otra carga del sistema, otros textos y otro punto de medida.
+`scripts/ci-measure-rtf.sh` mide una máquina virtual de CircleCI sin carga: `--caps`, `--self-test` y 3 síntesis de la frase corta y la larga en inglés con la voz `default`, `-j 4` y semilla 4, con el RTF de la línea `Audio:` del log (tiempo de síntesis entre el audio entregado, el mismo RTF de §3, pero medido en el proceso y no en un cliente HTTP). El flujo `measure` lo ejecuta en macOS ARM64 (`m4pro.medium`), Linux ARM64 (Docker `arm.large`) y Windows x86_64 (`large`). El plan de CircleCI del proyecto no ofrece máquinas Linux de más de 4 vCPU (ni Docker `xlarge`/`arm.xlarge` ni máquina `xlarge`/`arm.xlarge`), así que Linux solo se mide con 4 vCPU.
+
+Cada cifra dice si **esa máquina concreta** va en tiempo real, no si lo hace la plataforma con otro número de núcleos, y **no se compara con el equipo de referencia**: otra máquina, otra carga del sistema, otros textos y otro punto de medida.
 
 ### 11.1 Resultados de la 2.0.0
 
-Pipeline `measure` sobre el commit candidato, RTF de cada una de las 3 corridas (mín.–máx.):
+RTF de cada una de las 3 corridas (mín.–máx.), con el código de la 2.0.0:
 
-| Plataforma | Frase larga | Frase corta | Tiempo real |
-|---|---|---|---|
-| macOS ARM64 (Apple M4 Pro virtual, 6 núcleos) | 0,18–0,19 | 0,21 | sí |
-| Linux ARM64 (Neoverse N1, 4 vCPU) | 1,16–1,17 | 1,25–1,27 | no |
-| Windows x86_64 (4 núcleos) | 0,94–0,99 | 1,04–1,08 | al límite: la frase larga sí, la corta no |
+| Máquina | Núcleos | Frase larga | Frase corta | Tiempo real en esa máquina |
+|---|---|---|---|---|
+| macOS ARM64, Apple M4 Pro (`m4pro.medium`) | 6 | 0,18–0,19 | 0,21 | sí |
+| Windows x86_64 (`large`) | 4 | 0,94–0,99 | 1,04–1,08 | solo la frase larga |
+| Linux x86_64, Xeon con OpenBLAS `SkylakeX` (Docker `large`) | 4 vCPU | 0,83–0,86 | 0,91–1,10 | la frase larga; la corta, al límite |
+| Linux ARM64, Neoverse N1 (Docker `arm.large`) | 4 vCPU | 1,16–1,17 | 1,25–1,27 | no |
 
-Son máquinas virtuales compartidas: entre ejecuciones del mismo flujo sus cifras varían más que en el equipo de referencia.
+Linux x86_64 se midió con el mismo script en Docker `large`, fuera del flujo `measure`. Son máquinas virtuales compartidas: entre ejecuciones sus cifras varían más que en el equipo de referencia.
 
 ## Anexo A. Reproducción mínima
 

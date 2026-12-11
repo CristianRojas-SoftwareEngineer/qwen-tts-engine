@@ -51,7 +51,7 @@ Las releases están en [GitHub Releases](https://github.com/CristianRojas-Softwa
 
 Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENSE`, `NOTICE` y `THIRD-PARTY-LICENSES.md`.
 
-- **Requisitos de los binarios**: Linux con glibc 2.28 o posterior, macOS 26.0 o posterior y Windows x86_64. En x86_64 la ruta rápida necesita AVX2 y FMA; sin ellos el motor usa la ruta escalar, mucho más lenta.
+- **Requisitos de los binarios**: Linux con glibc 2.28 o posterior, macOS 26.0 o posterior y Windows x86_64. En x86_64 la ruta rápida necesita AVX2 y FMA; sin ellos el motor usa la ruta escalar, sin tiempo real (ver [Requisitos de entorno](#requisitos-de-entorno)).
 - **Verificación**: descarga todos los archivos en una misma carpeta y ejecuta `sha256sum -c SHA256SUMS`.
 - **Modelo**: los pesos no van en el paquete; se descargan aparte como indica [Descarga de modelos](#descarga-de-modelos).
 - **Versionado**: las versiones siguen el [versionado semántico](https://semver.org/lang/es/) sobre el contrato de uso; ver la sección «Versionado» de [`docs/INTERFACE_CONTRACT.md`](docs/INTERFACE_CONTRACT.md). Lo que cambia en cada versión está en [`CHANGELOG.md`](CHANGELOG.md).
@@ -62,18 +62,20 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 
 ### Requisitos para sintetizar en tiempo real
 
-«Tiempo real» significa que el motor genera el audio más rápido de lo que dura (RTF < 1, la mediana en todos los textos del corpus de evaluación), así que el *streaming* no se corta una vez que el cliente ha acumulado un búfer inicial. El requisito se fija con una carga de fondo moderada: un hilo copiando 256 MiB en bucle, que compite por el ancho de banda de memoria como lo hace el uso normal del equipo. Todas las cifras de esta sección salen de [`docs/BASELINE.md`](docs/BASELINE.md) (§10 para el equipo de referencia y §11 para las plataformas de la CI).
+«Tiempo real» significa que el motor genera el audio más rápido de lo que dura (RTF < 1, la mediana en todos los textos del corpus de evaluación), así que el *streaming* no se corta una vez que el cliente ha acumulado un búfer inicial. El requisito se fija con una carga de fondo moderada: un hilo copiando 256 MiB en bucle, que compite por el ancho de banda de memoria como el uso normal del equipo. Todas las cifras de esta sección salen de [`docs/BASELINE.md`](docs/BASELINE.md): §10 para el equipo de referencia y §11 para las máquinas de la CI.
 
-| Plataforma | CPU | Núcleos físicos | RAM | Disco | Estado |
+| Plataforma | CPU | Núcleos físicos | RAM | Disco | Verificación |
 |---|---|---|---|---|---|
-| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** (6, al límite) | 8 GB, doble canal | ~2,5 GB (el modelo) | ✅ Medido en el equipo de referencia, con y sin carga |
-| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | **8** | 8 GB, doble canal | ~2,5 GB | ⚠️ Misma ruta de kernels AVX2 que Windows; la CI lo compila y lo prueba, pero no mide su rendimiento. Sin afinidad de hilos: el motor cuenta los hilos lógicos; con SMT y `-j` entre los núcleos físicos y los hilos lógicos, los hilos esperan girando |
-| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | — (sin verificar) | 8 GB | ~2,5 GB | ✅ Tiempo real sin carga en un Apple M4 Pro virtual de 6 núcleos; sin medir con carga ni en otros Mac |
-| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | más de 4 (sin verificar) | 8 GB | ~2,5 GB | ❌ Sin tiempo real con 4 vCPU (Neoverse N1); no se ha podido medir con más núcleos |
+| **Windows x86_64** (`x86_64-pc-windows-gnu`) | x86_64 con **AVX2 y FMA** (Intel Core de 4.ª generación / Haswell o posterior; AMD Ryzen / Zen o posterior) | **8** (6, al límite) | 8 GB, doble canal | ~2,5 GB (el modelo) | Equipo de referencia con 8, 6 y 4 núcleos, sin carga y con carga |
+| **Linux x86_64** (`x86_64-unknown-linux-gnu`) | Igual que Windows | Sin verificar | 8 GB, doble canal | ~2,5 GB | Solo una máquina virtual de 4 vCPU, sin carga |
+| **macOS ARM64** (`aarch64-apple-darwin`) | Apple Silicon (M1 o posterior) | Sin verificar | 8 GB | ~2,5 GB | Solo una máquina virtual de 6 núcleos (Apple M4 Pro), sin carga |
+| **Linux ARM64** (`aarch64-unknown-linux-gnu`) | ARMv8.2 o posterior con NEON y `dotprod` (Neoverse N1/V1, Cortex-A76 o posterior); también corre en ARMv8.0, más lento | Sin verificar | 8 GB | ~2,5 GB | Solo una máquina virtual de 4 vCPU (Neoverse N1), sin carga |
+
+El requisito de núcleos solo está verificado donde hay mediciones con carga: en el equipo de referencia. En las demás plataformas la CI del proyecto solo dispone de máquinas de 4 a 6 núcleos y sin carga, así que su requisito queda sin verificar; sus cifras, abajo, dicen únicamente si esa máquina concreta va en tiempo real.
 
 ### Rendimiento medido
 
-**Equipo de referencia** (Windows x86_64, AMD Ryzen 7 5825U de 8 núcleos, limitado por afinidad a 6 o 4 núcleos para las filas inferiores). La cifra es el RTF del texto más exigente (la mediana de la frase corta en español), con ✅ si todo el corpus va en tiempo real:
+**Equipo de referencia** (Windows x86_64, AMD Ryzen 7 5825U de 8 núcleos; las filas de 6 y 4 núcleos son el mismo equipo limitado por afinidad). La cifra es el RTF del texto más exigente (la mediana de la frase corta en español), con ✅ si todo el corpus va en tiempo real:
 
 | Núcleos (`-j`) | Sin carga | 1 hilo de carga | 2 hilos de carga |
 |---|---|---|---|
@@ -82,19 +84,20 @@ Cada paquete contiene el binario `qwen_tts` (`qwen_tts.exe` en Windows), `LICENS
 | 4 (`-j 4`) | 0,843 ✅ | 1,241 ❌ | 1,720 ❌ |
 | 4 (`-j 2`) | 0,879 ✅ | 1,403 ❌ | 1,869 ❌ |
 
-**Máquinas virtuales de CircleCI**, sin carga y con frases en inglés; no son comparables con el equipo de referencia:
+**Máquinas virtuales de CircleCI**, sin carga y con frases en inglés. Cada fila dice si esa máquina concreta va en tiempo real; no son comparables con el equipo de referencia:
 
-| Plataforma | RTF (frase larga / corta) | Tiempo real |
-|---|---|---|
-| macOS ARM64 (Apple M4 Pro, 6 núcleos) | 0,18–0,19 / 0,21 | ✅ |
-| Linux ARM64 (Neoverse N1, 4 vCPU) | 1,16–1,17 / 1,25–1,27 | ❌ |
-| Windows x86_64 (4 núcleos) | 0,94–0,99 / 1,04–1,08 | Al límite: la frase larga sí, la corta no |
+| Máquina | Núcleos | RTF (frase larga / corta) | Tiempo real en esa máquina |
+|---|---|---|---|
+| macOS ARM64, Apple M4 Pro | 6 | 0,18–0,19 / 0,21 | ✅ |
+| Windows x86_64 | 4 | 0,94–0,99 / 1,04–1,08 | Solo la frase larga |
+| Linux x86_64, Xeon | 4 vCPU | 0,83–0,86 / 0,91–1,10 | La frase larga; la corta, al límite |
+| Linux ARM64, Neoverse N1 | 4 vCPU | 1,16–1,17 / 1,25–1,27 | ❌ |
 
 Notas sobre estas cifras:
 - **Búfer inicial.** En tiempo real, el cliente de *streaming* puede reproducir sin cortes tras esperar como mucho unos 0,8 s sin carga con 8 o 6 núcleos (unos 1,2 s con 4); un cliente que reproduce cada envío nada más llegar nota cortes en cuanto el equipo va justo.
-- **Núcleos físicos, no hilos.** En Windows el motor se fija a un hilo lógico por núcleo físico dentro de su afinidad. Con menos núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU.
+- **Núcleos físicos, no hilos.** En Windows el motor se fija a un hilo lógico por núcleo físico dentro de su afinidad. Con menos núcleos, el decoder y OpenBLAS compiten con el productor por las mismas CPU. Fuera de Windows no se fija afinidad y el motor cuenta los hilos lógicos: en Linux x86_64 con SMT, con `-j` entre los núcleos físicos y los hilos lógicos, los hilos esperan girando.
 - **Ajuste de hilos.** `-j` fija los hilos de cómputo; por defecto, los hilos lógicos de la CPU hasta un máximo de 4. Con 8 núcleos, `-j 4` rinde mejor que `-j 6` sin carga y con un hilo de carga. Con 4 núcleos, `-j 2` rinde algo mejor que `-j 4` sin carga y con un hilo de carga en la mayoría de textos, aunque el texto más exigente va algo peor; con carga ninguno de los dos llega a tiempo real.
-- **Sin AVX2**, el motor usa la ruta escalar, mucho más lenta, que no llega a tiempo real ni en el equipo de referencia.
+- **CPU x86-64 sin AVX2 o FMA.** El motor funciona con sus kernels escalares, pero sin tiempo real: forzar esa ruta en el equipo de referencia da un RTF de 2,44–2,73, y una CPU real sin AVX2 va más lenta, porque también lo es su OpenBLAS. AVX2 y FMA son requisito para tiempo real.
 - **Memoria.** Pico de memoria comprometida privada de 1 340 MiB y pico de *working set* de 2 351 MiB (CLI, frase larga), que incluye los pesos del modelo mapeados desde el disco. El motor está limitado por el ancho de banda de memoria, por eso se recomienda doble canal.
 
 ### Dependencias por plataforma (BLAS nativo)

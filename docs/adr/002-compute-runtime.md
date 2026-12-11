@@ -13,7 +13,7 @@
 3. **Despacho SIMD en runtime.** El motor compila en **Rust estable** y resuelve las rutas al inicializar `ComputeRuntime` mediante `CpuCaps::detect()` (`KernelDispatch`):
    - **x86-64 (`avx2`)**: `maddubs`/`sign_epi8`/`fmadd`, *prefetch* de 5120 B y kernel de 1 fila para `cols >= 2048`.
    - **aarch64 (`neon` y `neon-dotprod`)**: mismos bits que AVX2 salvo donde interviene `libm`, porque cada registro de 8 `f32` es un par de registros NEON con el mismo orden de suma. Q4_0 e INT8 usan `SDOT` si la CPU tiene `dotprod` (emitido con `asm!`, porque `vdotq_s32` no es estable en Rust 1.96) y multiplicación ampliada `SMULL` si no (ARMv8.0). El resto de kernels es NEON base, común a ambas rutas.
-   - **Escalar (`scalar`)**: para x86-64 sin AVX2 y como referencia numérica; `QWEN_KERNELS=scalar` la fuerza en cualquier CPU como control.
+   - **Escalar (`scalar`)**: para x86-64 sin AVX2 o FMA y como referencia numérica (sin tiempo real: [`BASELINE.md`](../BASELINE.md) §10.2); `QWEN_KERNELS=scalar` la fuerza en cualquier CPU como control.
    - `KernelDispatch::available` lista las rutas ejecutables en la CPU (la escalar primero) y `for_caps` elige la última. `--self-test` compara cada ruta SIMD contra la escalar.
    - **Fuera** quedan `AVX-512 VNNI/BF16` y `ARM i8mm`, de soporte heterogéneo en Rust estable, hasta incorporarse como tablas nuevas.
 
