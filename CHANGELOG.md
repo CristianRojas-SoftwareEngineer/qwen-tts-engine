@@ -10,7 +10,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ### Corregido
 
-- **Requisitos de hardware del README:** la tabla de requisitos ya no da veredictos por plataforma a partir de una sola máquina; su columna de verificación dice qué se midió y dónde. Con las mediciones de la CI, 6 núcleos de Apple M4 Pro quedan verificados para tiempo real con carga, y las máquinas Linux de 4 vCPU (las mayores que ofrece el plan de CircleCI del proyecto) no llegan ni sin carga, así que el requisito de Linux queda en más de 4 núcleos, con 8 sin verificar.
+- **Requisitos de hardware del README:** la tabla de requisitos ya no da veredictos por plataforma a partir de una sola máquina; su columna de verificación dice qué se midió y dónde. Con las mediciones de la CI, 6 núcleos de Apple M4 Pro quedan verificados para tiempo real con carga, y las máquinas Linux de 4 vCPU (las mayores que ofrece el plan de CircleCI del proyecto) no llegan ni sin carga, así que el requisito de Linux queda en más de 4 núcleos, con 8 sin verificar. La sección «Rendimiento medido» define el RTF y explica qué muestra cada celda y cómo se midió cada tabla.
 - **CPU sin AVX2:** el requisito de AVX2 y FMA se apoya en una cota medida: los kernels escalares, forzados en el equipo de referencia, van a RTF 2,44–2,73 (§10.2).
 - **Determinismo y `-j`:** el contrato de uso y el contrato numérico precisan que el mismo audio exige también el mismo `-j`, porque el número de hilos fija el orden de reducción de BLAS; con otro `-j` el audio es otro, igual de determinista.
 - **Nombres de los paquetes de la release:** la documentación los nombra con la `v` del tag (`qwen-tts-engine-v<versión>-<triple>`), como los genera la CI.
