@@ -4,12 +4,25 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+## [2.0.0]
+
+### Cambios incompatibles
+
+- **Perfil de voz `.qvoice` v7:** el lector solo acepta la versión 7 (4116 bytes, con el ritmo de compensación); un perfil de otra versión se rechaza al cargarlo, con `--load-voice` o `--list-voices`. El cambio entró en la 1.5.0 y se publicó entonces como versión menor; el contrato de uso exige una versión mayor para un cambio incompatible del formato `.qvoice`, y esta versión lo reconoce. **Migración:** volver a clonar cada voz desde su WAV de referencia con `--ref-audio` y `--save-voice`.
+
+### Añadido
+
+- **Requisitos de hardware y plataformas en el baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) define cómo se miden los requisitos de tiempo real según los núcleos y la carga de fondo en el equipo de referencia, y las mediciones de plataforma en CI, declaradas no comparables con él.
+
 ### Corregido
 
+- **Espera activa de los hilos en Windows:** con 6 núcleos y `-j 4` los dos pools de cálculo (productor y decoder) giraban a la vez sobre menos núcleos de los que ocupaban, y el decoder se quedaba sin CPU: RTF entre 0,16 y 0,19 peor y hasta 6 s de espera antes de poder reproducir el *streaming* sin cortes. En Windows el spin-wait solo se activa si los dos pools caben en los núcleos; con 8 núcleos y `-j 4` el comportamiento no cambia.
+- **Núcleos dentro de la afinidad:** en Windows el motor contaba todos los núcleos físicos del sistema aunque la afinidad heredada del proceso permitiera menos; ahora cuenta solo los que puede usar, y elige por núcleo su hilo más bajo permitido.
+- **RTF del log:** la línea `Audio:` dividía el tiempo de síntesis entre el audio previo al estirado; ahora muestra los segundos entregados y el RTF sobre ellos, la misma definición que el servidor y el baseline.
+- **Requisitos del README:** se retiran las cifras de rendimiento publicadas tras la 1.6.0, que mezclaban el RTF sobre el audio previo al estirado (las de CircleCI) con mediciones del servidor sin el protocolo del baseline y negaban por error el tiempo real de Windows con 4 núcleos en CircleCI; las cifras vigentes salen del baseline de esta versión.
 - **Foto del baseline 1.6.0:** [`docs/BASELINE.md`](docs/BASELINE.md) publica la comparación medida con los binarios de ambos tags: el inicio sin cortes baja de 94 a 218 ms en los seis textos y el hueco máximo entre chunks no cambia de forma consistente (solo sube en la frase corta en inglés), en vez de la regresión del hueco que daba una tanda anterior. ADR-008 y la entrada de la 1.6.0 recogen las mismas cifras.
 - **Intensidad y formantes del baseline:** [`docs/BASELINE.md`](docs/BASELINE.md) fija todos los parámetros de su cálculo (análisis de Praat, selección de frames sonoros y estadísticos), y la foto de la 1.6.0 publica sus valores con esa definición.
 - **Textos en español de la CLI:** la ayuda nombra los valores de cada opción en español (`<ruta>`, `<texto>`, `<entero>`, `<decimal>`, `<nombre>`, `<segundos>`, `<directorio>`, `<puerto>`), y el rechazo de un `.qvoice` de otra versión escribe «versión» con tilde.
-- **Requisitos del README:** las cifras de rendimiento por plataforma y por número de núcleos se miden con el código vigente (CircleCI y equipo de referencia limitado por afinidad).
 
 ## [1.6.0] — 2026-12-10
 
