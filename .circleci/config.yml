@@ -261,7 +261,7 @@ commands:
     steps:
       - restore_cache:
           keys:
-            - rust-1.96.0-windows-v1
+            - rust-1.96.0-windows-v2
       - run:
           name: Instalar Rust (versión de rust-toolchain.toml, x86_64-pc-windows-gnu)
           command: |
@@ -275,7 +275,7 @@ commands:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             & "$env:USERPROFILE\.cargo\bin\rustc.exe" -V
       - save_cache:
-          key: rust-1.96.0-windows-v1
+          key: rust-1.96.0-windows-v2
           paths:
             - C:\Users\circleci\.cargo
             - C:\Users\circleci\.rustup
@@ -401,7 +401,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-x64-v1
+          cache_key: rust-1.96.0-linux-x64-v2
       - comprobar_avisos_licencias
       - descargar_modelo:
           cache_key: base-model-v1-linux
@@ -416,7 +416,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-arm64-v1
+          cache_key: rust-1.96.0-linux-arm64-v2
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - ejecutar-tests-unix
@@ -429,7 +429,7 @@ jobs:
     steps:
       - checkout
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-macos-v1
+          cache_key: rust-1.96.0-macos-v2
       - descargar_modelo:
           cache_key: base-model-v1-macos
       - ejecutar-tests-unix
@@ -449,7 +449,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-x64-v1
+          cache_key: rust-1.96.0-linux-x64-v2
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - compilar_y_medir_unix
@@ -461,7 +461,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-arm64-v1
+          cache_key: rust-1.96.0-linux-arm64-v2
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - compilar_y_medir_unix
@@ -472,7 +472,7 @@ jobs:
     steps:
       - checkout
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-macos-v1
+          cache_key: rust-1.96.0-macos-v2
       - descargar_modelo:
           cache_key: base-model-v1-macos
       - compilar_y_medir_unix
@@ -503,7 +503,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-arm64-v1
+          cache_key: rust-1.96.0-linux-arm64-v2
       - descargar_modelo:
           cache_key: base-model-v1-linux
       - comparar_kernels_unix
@@ -514,7 +514,7 @@ jobs:
     steps:
       - checkout
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-macos-v1
+          cache_key: rust-1.96.0-macos-v2
       - descargar_modelo:
           cache_key: base-model-v1-macos
       - comparar_kernels_unix
@@ -547,7 +547,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-core2-manylinux-x64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-x64-v1
+          cache_key: rust-1.96.0-linux-x64-v2
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -567,7 +567,7 @@ jobs:
       - compilar_openblas_propio:
           cache_key: openblas-0.3.34-dynarch-armv8-manylinux-arm64-v1
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-linux-arm64-v1
+          cache_key: rust-1.96.0-linux-arm64-v2
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
@@ -583,7 +583,7 @@ jobs:
       - checkout
       - comprobar_etiqueta_version
       - instalar_rust_unix:
-          cache_key: rust-1.96.0-macos-v1
+          cache_key: rust-1.96.0-macos-v2
       - run:
           name: Compilar qwen_tts (release)
           command: cargo build --release -p qwen-app
