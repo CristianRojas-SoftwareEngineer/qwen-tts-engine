@@ -55,10 +55,13 @@ commands:
       shell:
         type: string
         default: /bin/bash
+      cache_key:
+        type: string
+        description: Clave de la caché del modelo (una por sistema, porque la caché desempaqueta las rutas absolutas del ejecutor que la guardó).
     steps:
       - restore_cache:
           keys:
-            - base-model-v1
+            - << parameters.cache_key >>
       - run:
           name: Descargar el modelo (si no está en caché)
           shell: << parameters.shell >>
@@ -74,7 +77,7 @@ commands:
             done
             ls -l "$D" "$D/speech_tokenizer"
       - save_cache:
-          key: base-model-v1
+          key: << parameters.cache_key >>
           paths:
             - models/qwen3-tts-0.6b-base
 
@@ -222,6 +225,7 @@ commands:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - download_model:
           shell: bash.exe
+          cache_key: base-model-v1-windows
       - run:
           name: Compilar qwen_tts.exe (release, x86_64-pc-windows-gnu)
           shell: bash.exe
@@ -324,7 +328,8 @@ jobs:
       - run:
           name: Avisos de terceros (THIRD-PARTY-LICENSES.md)
           command: bash scripts/ci-check-licenses.sh
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-linux
       - test_unix
 
   test-linux-arm64:
@@ -338,7 +343,8 @@ jobs:
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-linux
       - test_unix
 
   test-macos-arm64:
@@ -350,7 +356,8 @@ jobs:
     steps:
       - checkout
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-macos
       - test_unix
 
   test-windows-x64:
@@ -383,7 +390,8 @@ jobs:
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-core2-linux-x64-v1
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-linux
       - build_and_measure_unix
 
   measure-linux-arm64:
@@ -395,7 +403,8 @@ jobs:
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-linux
       - build_and_measure_unix
 
   measure-macos-arm64:
@@ -405,7 +414,8 @@ jobs:
     steps:
       - checkout
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-macos
       - build_and_measure_unix
 
   measure-windows-x64:
@@ -435,7 +445,8 @@ jobs:
       - build_own_openblas:
           cache_key: openblas-0.3.34-dynarch-arm64-v1
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-linux
       - compare_kernels_unix
 
   kernels-macos-arm64:
@@ -445,7 +456,8 @@ jobs:
     steps:
       - checkout
       - install_rust_unix
-      - download_model
+      - download_model:
+          cache_key: base-model-v1-macos
       - compare_kernels_unix
 
   kernels-windows-x64:
