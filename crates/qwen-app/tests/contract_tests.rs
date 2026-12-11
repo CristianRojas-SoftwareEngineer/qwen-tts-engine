@@ -67,7 +67,7 @@ fn temp_dir(name: &str) -> TestDir {
 }
 
 /// Comando base: sin las variables de hilos de OpenBLAS (el contrato pide al cliente no
-/// definirlas) y sin salida capturada (no se compara texto).
+/// definirlas) y con la salida descartada; la prueba que lee el log redirige `stderr`.
 fn command(args: &[&str]) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_qwen_tts"));
     cmd.args(args)
@@ -523,22 +523,44 @@ fn contract_with_model() {
     // 1. Referencia de clonado: la voz `default` dice una frase; sale en WAV PCM mono de
     // 16 bits a 24 kHz. De ahí se derivan una versión estéreo y otra a 48 kHz.
     let ref24 = tmp.join("ref24.wav");
-    let (code, _) = run(
-        &[
-            "-d",
-            &model,
-            "--text",
-            "Hola, esta es una frase de referencia para probar el clonado de voz.",
-            "-o",
-            &ref24.to_string_lossy(),
-            "-S",
-        ],
-        &[],
-        Duration::from_secs(300),
-    );
-    assert_eq!(code, Some(0), "síntesis de la referencia");
+    let out = command(&[
+        "-d",
+        &model,
+        "--text",
+        "Hola, esta es una frase de referencia para probar el clonado de voz.",
+        "-o",
+        &ref24.to_string_lossy(),
+    ])
+    .stderr(Stdio::piped())
+    .output()
+    .expect("no se pudo lanzar qwen_tts");
+    assert_eq!(out.status.code(), Some(0), "síntesis de la referencia");
     let wav = parse_wav(&fs::read(&ref24).unwrap());
     assert_eq!((wav.channels, wav.rate, wav.bits), (1, 24000, 16));
+
+    // La línea `Audio:` del log mide el audio entregado: sus segundos son los del WAV escrito y
+    // su RTF es el tiempo de síntesis entre esos segundos.
+    let log = String::from_utf8_lossy(&out.stderr);
+    let line = log
+        .lines()
+        .find(|l| l.starts_with("Audio: "))
+        .unwrap_or_else(|| panic!("falta la línea Audio: en el log:\n{log}"));
+    let nums: Vec<f64> = line
+        .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    let [delivered_s, synth_s, rtf] = nums[..] else {
+        panic!("línea Audio: inesperada: {line}");
+    };
+    let wav_s = (wav.pcm.len() / 2) as f64 / 24000.0;
+    assert!(
+        (delivered_s - wav_s).abs() <= 0.005,
+        "segundos de la línea Audio: ({delivered_s}) distintos de los del WAV ({wav_s:.3})"
+    );
+    assert!(
+        (rtf - synth_s / wav_s).abs() <= 0.01,
+        "RTF de la línea Audio: ({rtf}) distinto de {synth_s} s entre {wav_s:.3} s"
+    );
     let samples: Vec<i16> = wav
         .pcm
         .chunks_exact(2)

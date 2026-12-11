@@ -799,6 +799,8 @@ pub struct SynthesisTiming {
     /// retener muestras para la rampa de salida.
     pub ttfa_ms: Option<f64>,
     pub total_ms: f64,
+    /// Muestras entregadas al destino tras el estirado (24 kHz): la duración del audio que
+    /// recibe el llamador y el denominador del RTF.
     pub samples_produced: usize,
     /// Frames de la cadena de silencio inicial cuyo audio no se entregó.
     pub leading_silence_frames: usize,

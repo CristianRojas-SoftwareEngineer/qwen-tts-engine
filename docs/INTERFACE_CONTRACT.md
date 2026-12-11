@@ -238,7 +238,7 @@ Formato actual de las líneas de diagnóstico que el motor escribe en `stderr`. 
   `semilla: <u32>` *(o `semilla: <u32> (automática/temporal)`)*
 - **Generación en pipeline** (`pipeline.rs`):
   `  Frames de silencio inicial descartados: <K>` (solo sin `-S`; los frames de la cadena de silencio inicial cuyo audio no se entregó, también cuando valen 0; no sale si la síntesis se cancela o falla) y
-  `  Generados <N> frames (<S>s de audio)` (`N` son los frames generados y `S` los segundos de audio que entrega el decodificador, antes del estirado; no incluye el audio descartado)
+  `  Generados <N> frames (<S>s de audio)` (`N` son los frames generados y `S` los segundos de audio que entrega el decodificador, antes del estirado; no incluye el audio descartado) y, al final, `Audio: <D>s entregados en <T>s (RTF <R>)` (`D` son los segundos del audio entregado tras el estirado, `T` el tiempo de la síntesis y `R = T / D`, la misma definición de RTF que el servidor y el baseline)
 - **Final de la síntesis** (`pipeline.rs`, solo sin `-S`): `  EOS en el frame <N>` (el frame del primer `CODEC_EOS`; no sale si la síntesis llega al tope sin EOS) y `  Frames retenidos tras el EOS: <M>` (los frames que el Talker generó tras él: 2, o 1 si el tope lo cortó; no sale si la síntesis se cancela).
 - **Servidor HTTP al arrancar** (`http.rs`): `[HTTP] Calentamiento: <ms> ms` (o `[HTTP] Calentamiento fallido (sin efecto en las peticiones): <causa>`).
 - **Servidor HTTP al recibir una petición** (`http.rs`):

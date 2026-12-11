@@ -279,7 +279,7 @@ pub(crate) fn generate_to_sink(
     let mut decoder_ms = 0.0f64;
     let mut chunks_decoded = 0usize;
     let mut max_backlog = 0usize;
-    let mut samples_produced = 0usize;
+    let mut decoded_samples = 0usize;
     let mut leading_silence_frames = 0usize;
     let mut decoder_err: Option<EngineError> = None;
 
@@ -321,7 +321,7 @@ pub(crate) fn generate_to_sink(
                     std::borrow::Cow::Owned(g)
                 };
                 sink.write_samples(&emit)?;
-                samples_produced += emit.len();
+                decoded_samples += emit.len();
                 Ok(())
             };
 
@@ -552,26 +552,7 @@ pub(crate) fn generate_to_sink(
         .map(|t| t.duration_since(t_start).as_secs_f64() * 1000.0);
     let frames = scratch.codec_codes.len() / NUM_CODEBOOKS;
     let total_ms = t_start.elapsed().as_secs_f64() * 1000.0;
-    if !silent {
-        eprintln!("  Frames de silencio inicial descartados: {leading_silence_frames}");
-        log_synthesis_summary(&SynthesisTiming {
-            prefill_ms,
-            talker_ms,
-            cp_ms,
-            decoder_ms,
-            drain_ms,
-            frames,
-            chunks: chunks_decoded,
-            max_backlog_frames: max_backlog,
-            ttfa_ms,
-            total_ms,
-            samples_produced,
-            leading_silence_frames,
-            first_eos_frame,
-        });
-    }
-
-    Ok(SynthesisTiming {
+    let timing = SynthesisTiming {
         prefill_ms,
         talker_ms,
         cp_ms,
@@ -582,19 +563,25 @@ pub(crate) fn generate_to_sink(
         max_backlog_frames: max_backlog,
         ttfa_ms,
         total_ms,
-        // El timing devuelto cuenta muestras entregadas tras el estirado; el contador
-        // previo (`samples_produced`) queda para el registro de la generación.
         samples_produced: stretch_sink.written(),
         leading_silence_frames,
         first_eos_frame,
-    })
+    };
+    if !silent {
+        eprintln!("  Frames de silencio inicial descartados: {leading_silence_frames}");
+        log_synthesis_summary(&timing, decoded_samples);
+    }
+    Ok(timing)
 }
 
-fn log_synthesis_summary(t: &SynthesisTiming) {
+/// Resumen de la síntesis en `stderr`. `decoded_samples` son las muestras que entregó el
+/// decodificador antes del estirado y solo se muestran como diagnóstico de la generación; la
+/// duración y el RTF se calculan sobre el audio entregado (`t.samples_produced`).
+fn log_synthesis_summary(t: &SynthesisTiming, decoded_samples: usize) {
     eprintln!(
         "\n  Generados {} frames ({:.1}s de audio)",
         t.frames,
-        (t.samples_produced as f64) / (SAMPLE_RATE as f64)
+        (decoded_samples as f64) / (SAMPLE_RATE as f64)
     );
     if t.frames > 0 {
         eprintln!(
@@ -613,7 +600,7 @@ fn log_synthesis_summary(t: &SynthesisTiming) {
     let proc_s = t.total_ms / 1000.0;
     if audio_dur > 0.0 {
         eprintln!(
-            "Audio: {:.1}s generados en {:.1}s (RTF {:.2})",
+            "Audio: {:.2}s entregados en {:.2}s (RTF {:.2})",
             audio_dur,
             proc_s,
             proc_s / audio_dur

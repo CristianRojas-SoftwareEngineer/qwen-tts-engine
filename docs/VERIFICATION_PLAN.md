@@ -75,7 +75,7 @@ La CI del repositorio es CircleCI, con cinco workflows sobre las mismas máquina
   - `--caps` y `--self-test`.
 - **`measure`**: a mano, con el parámetro de pipeline `measure = true`, desde la web de CircleCI («Trigger Pipeline») o desde la API v2. Ejecuta `scripts/ci-measure-rtf.sh`:
   - `--caps` y `--self-test`;
-  - 3 síntesis de la frase corta y la larga (voz `default`, inglés, `-j 4 --seed 4`), con RTF, tiempos por etapa, TTFA y hash del PCM.
+  - 3 síntesis de la frase corta y la larga (voz `default`, inglés, `-j 4 --seed 4`), con RTF sobre el audio entregado, tiempos por etapa, TTFA y hash del PCM.
 - **`kernels`**: a mano, con `kernels = true`, en Linux ARM64, macOS ARM64 y Windows x86_64. Compara `QWEN_KERNELS=auto` con `QWEN_KERNELS=scalar`, intercalados por corrida (`scripts/ci-compare-kernels.sh`): tiempos, RTF y hash del PCM de cada ruta, y el número de rutas SIMD que pasan el `--self-test`.
 
 - **`release-dry-run`**: a mano, con `release_dry_run = true` (la API v2 con `{"branch": "main", "parameters": {"release_dry_run": true}}`, o «Trigger Pipeline»); con ese parámetro el workflow `test` no corre. Es la release completa salvo la publicación:
@@ -98,7 +98,7 @@ Para decidir si un cambio de rendimiento se integra ([ADR-003](adr/003-cpu-infer
 - **Paridad primero**: `--self-test`, `cargo test` y el hash del PCM frente a la tabla de [`NUMERIC_CONTRACT.md`](NUMERIC_CONTRACT.md) («Audio de referencia»). Si el audio cambia, el cambio necesita una escucha y una tabla nueva.
 - **A/B intercalado**: binario de control y binario nuevo alternados por corrida (o en orden ABBA), con las corridas de calentamiento descartadas, para que la deriva térmica no favorezca a ninguno. `-j 4 --seed 4`, frase corta y larga de referencia, `--stdout`, y una corrida del servidor por `POST /v1/tts/stream`. Mediana de 3 pares como mínimo (para la foto del baseline rige el mínimo de 5 corridas de [`BASELINE.md`](BASELINE.md) §7).
 - **Con carga**: el A/B se repite con 1 hilo copiando 256 MiB en bucle (`scripts/SyntheticLoad.ps1 -Action Start -Threads 1 -ChunkMB 256`). Ahí se verifica el tiempo real.
-- **Métricas** (las imprime el motor): `Prefill (ms)`, `Paso del Talker (ms/f)`, `Code Predictor (ms/f)`, `Speech decoder (ms)`, drenaje, TTFA y RTF. En RAM, el pico de memoria comprometida (*commit*) privada (`PeakPagefileUsage` en Windows) es la métrica principal y el pico de *working set*, de no regresión. En cambios de capacidad inicial, el pico *durante* el crecimiento (`ensure_capacity`).
+- **Métricas** (las imprime el motor): `Prefill (ms)`, `Paso del Talker (ms/f)`, `Code Predictor (ms/f)`, `Speech decoder (ms)`, drenaje, TTFA y RTF (tiempo de síntesis entre la duración del audio entregado tras el estirado). En RAM, el pico de memoria comprometida (*commit*) privada (`PeakPagefileUsage` en Windows) es la métrica principal y el pico de *working set*, de no regresión. En cambios de capacidad inicial, el pico *durante* el crecimiento (`ensure_capacity`).
 - **Herramienta mínima**: una corrida para la RAM (es determinista) o 3 corridas sueltas bastan para descartar; el A/B completo es para la decisión.
 - **Sin interferencias**: nunca compilar ni lanzar pruebas en paralelo con una medición; los procesos del motor escriben su salida en un archivo.
 - **ARM64 y otras máquinas**: workflows `measure` y `kernels` de la CI (§3). El audio de ARM se compara con la ruta escalar de la misma máquina.
