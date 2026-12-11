@@ -1,6 +1,6 @@
 # Qwen TTS Engine (`qwen-tts-engine`)
 
-Motor de inferencia TTS autónomo en CPU escrito en Rust estable para Qwen3-TTS 0.6B.
+Clona una voz desde 5 s de audio y hazla hablar en diez idiomas, en tiempo real y en tu propio equipo: solo CPU, sin GPU, sin nube y sin coste. Motor de inferencia en Rust estable para Qwen3-TTS 0.6B.
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/tree/main.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/CristianRojas-SoftwareEngineer/qwen-tts-engine/tree/main)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue.svg)](LICENSE)
@@ -27,6 +27,7 @@ Motor de inferencia TTS autónomo en CPU escrito en Rust estable para Qwen3-TTS 
 
 ## Alcance y capacidades
 
+- **Clonación zero-shot y síntesis cross-lingual**: una referencia de unos segundos, sin transcripción ni entrenamiento, da una voz que habla cualquiera de los diez idiomas del contrato (`english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`): el timbre lo fija la voz y el idioma se elige en cada síntesis. El diseño y las mediciones de calidad cubren español e inglés; los otros ocho funcionan y están comprobados a la escucha, sin calidad medida ([ADR-010](docs/adr/010-acotacion-de-idiomas.md)).
 - **Síntesis local en CPU**: ejecuta **Qwen3-TTS `0.6B`** con cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`; ver [requisitos mínimos](#requisitos-para-sintetizar-en-tiempo-real)) y *streaming* progresivo.
 - **Una sola forma de voz: la clonada**: el motor trae incorporada la voz `default` y cualquier otra la creas clonándola desde un audio de referencia (x-vector `ECAPA-TDNN`, que fija el timbre). Las voces se guardan como perfiles `.qvoice` v7 de 4116 bytes. Además: marcado en línea (pausas y muletillas como `[hmm]`).
 - **Tres interfaces de integración**:
@@ -182,7 +183,7 @@ cargo build -p qwen-app --release
 
 ### 2. Clonación de voz
 
-El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). El audio de referencia puede ser **WAV** de cualquier frecuencia, número de canales y profundidad (entera o flotante), **FLAC**, **MP3**, **Ogg Vorbis** o **M4A** (AAC o ALAC): el motor lo decodifica, mezcla a mono y remuestrea a 24 kHz por su cuenta, sin conversión previa. Un archivo con pista de vídeo u otro formato no admitido se rechaza con un mensaje que nombra los formatos admitidos.
+El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma, que solo es el valor por defecto: cada síntesis puede pedir cualquiera de los diez idiomas con la misma voz. Se recomiendan **al menos 5 s de habla continua y limpia**: con menos, el timbre extraído se aleja del de una referencia larga, y a partir de unos 10 s ya casi no cambia ([ADR-007](docs/adr/007-default-temperature-and-reference-duration.md)). El audio de referencia puede ser **WAV** de cualquier frecuencia, número de canales y profundidad (entera o flotante), **FLAC**, **MP3**, **Ogg Vorbis** o **M4A** (AAC o ALAC): el motor lo decodifica, mezcla a mono y remuestrea a 24 kHz por su cuenta, sin conversión previa. Un archivo con pista de vídeo u otro formato no admitido se rechaza con un mensaje que nombra los formatos admitidos.
 
 ```bash
 # 1. Extraer perfil .qvoice reutilizable y sintetizar el primer audio
@@ -193,6 +194,10 @@ El perfil guarda el timbre (x-vector) y, si das `-l`, el idioma. Se recomiendan 
 # 2. Reutilizar el perfil guardado (sin volver a codificar la referencia)
 ./target/release/qwen_tts -d models/qwen3-tts-0.6b-base -j 4 \
   --load-voice mi_voz.qvoice -l Spanish --text "Segunda frase con la misma voz." -o clon2.wav
+
+# 3. La misma voz en otro idioma (síntesis cross-lingual)
+./target/release/qwen_tts -d models/qwen3-tts-0.6b-base -j 4 \
+  --load-voice mi_voz.qvoice -l English --text "Same voice, now speaking English." -o clon_en.wav
 ```
 
 ### 3. Servidor HTTP (`--serve`)
