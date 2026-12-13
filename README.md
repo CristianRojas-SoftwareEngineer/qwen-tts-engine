@@ -40,16 +40,16 @@ La voz `default`, clonada de una grabación en español, diciendo la misma frase
 
 | Idioma (`-l`) | Texto | Audio |
 |---|---|---|
-| Español (`spanish`) | Hola, mi nombre es Cristián, y esta es una prueba de síntesis en español. | [▶ spanish.mp3](docs/demo/spanish.mp3?raw=true) |
-| Inglés (`english`) | Hello, my name is Cristián, and this is a synthesis test in English. | [▶ english.mp3](docs/demo/english.mp3?raw=true) |
-| Alemán (`german`) | Hallo, mein Name ist Cristián, und dies ist ein Synthesetest auf Deutsch. | [▶ german.mp3](docs/demo/german.mp3?raw=true) |
-| Chino (`chinese`) | 你好，我叫 Cristián，这是我用中文进行的合成测试。 | [▶ chinese.mp3](docs/demo/chinese.mp3?raw=true) |
-| Japonés (`japanese`) | こんにちは、私の名前はクリスチャンです。これは日本語での合成テストです。 | [▶ japanese.mp3](docs/demo/japanese.mp3?raw=true) |
-| Francés (`french`) | Bonjour, je m'appelle Cristián, et ceci est un test de synthèse en français. | [▶ french.mp3](docs/demo/french.mp3?raw=true) |
-| Coreano (`korean`) | 안녕하세요, 제 이름은 Cristián입니다. 이것은 한국어 합성 테스트입니다. | [▶ korean.mp3](docs/demo/korean.mp3?raw=true) |
-| Ruso (`russian`) | Здравствуйте, меня зовут Кристиан, и это тест синтеза на русском языке. | [▶ russian.mp3](docs/demo/russian.mp3?raw=true) |
-| Italiano (`italian`) | Ciao, mi chiamo Cristián, e questo è un test di sintesi in italiano. | [▶ italian.mp3](docs/demo/italian.mp3?raw=true) |
-| Portugués (`portuguese`) | Olá, meu nome é Cristián, e este é um teste de síntese em português. | [▶ portuguese.mp3](docs/demo/portuguese.mp3?raw=true) |
+| Español (`spanish`) | Hola, mi nombre es Cristián, y esta es una prueba de síntesis en español. | [▶ spanish.mp3](assets/demo/spanish.mp3?raw=true) |
+| Inglés (`english`) | Hello, my name is Cristián, and this is a synthesis test in English. | [▶ english.mp3](assets/demo/english.mp3?raw=true) |
+| Alemán (`german`) | Hallo, mein Name ist Cristián, und dies ist ein Synthesetest auf Deutsch. | [▶ german.mp3](assets/demo/german.mp3?raw=true) |
+| Chino (`chinese`) | 你好，我叫 Cristián，这是我用中文进行的合成测试。 | [▶ chinese.mp3](assets/demo/chinese.mp3?raw=true) |
+| Japonés (`japanese`) | こんにちは、私の名前はクリスチャンです。これは日本語での合成テストです。 | [▶ japanese.mp3](assets/demo/japanese.mp3?raw=true) |
+| Francés (`french`) | Bonjour, je m'appelle Cristián, et ceci est un test de synthèse en français. | [▶ french.mp3](assets/demo/french.mp3?raw=true) |
+| Coreano (`korean`) | 안녕하세요, 제 이름은 Cristián입니다. 이것은 한국어 합성 테스트입니다. | [▶ korean.mp3](assets/demo/korean.mp3?raw=true) |
+| Ruso (`russian`) | Здравствуйте, меня зовут Кристиан, и это тест синтеза на русском языке. | [▶ russian.mp3](assets/demo/russian.mp3?raw=true) |
+| Italiano (`italian`) | Ciao, mi chiamo Cristián, e questo è un test di sintesi in italiano. | [▶ italian.mp3](assets/demo/italian.mp3?raw=true) |
+| Portugués (`portuguese`) | Olá, meu nome é Cristián, e este é um teste de síntese em português. | [▶ portuguese.mp3](assets/demo/portuguese.mp3?raw=true) |
 
 > **Modelo soportado (`Qwen3-TTS 0.6B Base`)**: este motor ejecuta exclusivamente el checkpoint **Qwen3-TTS `0.6B` Base**; cualquier otro se rechaza al cargar. Al cargar un modelo, `config.json` valida automáticamente esta geometría (`HIDDEN_SIZE=1024`, `28` capas Talker, `5` capas Code Predictor).
 
