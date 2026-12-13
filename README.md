@@ -27,12 +27,29 @@ Clona una voz desde 5 s de habla y hazla hablar en diez idiomas, en tiempo real 
 
 ## Alcance y capacidades
 
-- **Clonación zero-shot y síntesis cross-lingual**: desde 5 s de habla continua, sin transcripción ni entrenamiento, obtienes una voz que habla cualquiera de los diez idiomas del contrato (`english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`). El timbre lo fija la voz (x-vector `ECAPA-TDNN`, guardado como perfil `.qvoice` v7 de 4116 bytes) y el idioma se elige en cada síntesis; el motor trae incorporada la voz `default`. El diseño y las mediciones de calidad cubren español e inglés; los otros ocho funcionan y están comprobados a la escucha, sin calidad medida ([ADR-010](docs/adr/010-acotacion-de-idiomas.md)).
+- **Clonación zero-shot y síntesis cross-lingual**: desde 5 s de habla continua, sin transcripción ni entrenamiento, obtienes una voz que habla cualquiera de los diez idiomas del contrato (`english`, `german`, `spanish`, `chinese`, `japanese`, `french`, `korean`, `russian`, `italian`, `portuguese`). El timbre lo fija la voz (x-vector `ECAPA-TDNN`, guardado como perfil `.qvoice` v7 de 4116 bytes) y el idioma se elige en cada síntesis; el motor trae incorporada la voz `default`. El diseño y las mediciones de calidad cubren español e inglés; los otros ocho funcionan y están comprobados a la escucha, sin calidad medida ([ADR-010](docs/adr/010-acotacion-de-idiomas.md)). Escúchala en [Una voz, diez idiomas](#una-voz-diez-idiomas).
 - **Tiempo real en CPU, en local y sin GPU**: cuantización fija (`Q4_0` + `INT8`), despacho en runtime de kernels `AVX2 + FMA` en x86-64 y NEON en ARM64 (con `SDOT` si la CPU tiene `dotprod`) y *streaming* progresivo; sin conexión una vez descargado el modelo. Además: marcado en línea (pausas y muletillas como `[hmm]`). Ver los [requisitos para sintetizar en tiempo real](#requisitos-para-sintetizar-en-tiempo-real).
 - **Binario nativo y tres interfaces de integración** (Windows x86-64, Linux x86-64 y ARM64, macOS ARM64):
   - **CLI (`qwen_tts`)**: síntesis directa a WAV, PCM crudo por `stdout` y creación de voces.
   - **Servidor HTTP (`--serve`)**: rutas `/v1/tts` y `/v1/tts/stream`, una síntesis a la vez.
   - **Biblioteca Rust (`qwen-engine`)**: API segura (`#![forbid(unsafe_code)]`) para incrustar el motor compartiendo `&Model06B` (`Send + Sync`) entre hilos.
+
+### Una voz, diez idiomas
+
+La voz `default`, clonada de una grabación en español, diciendo la misma frase en los diez idiomas del contrato. Cada audio es la salida del motor sin edición (`qwen_tts -d models/qwen3-tts-0.6b-base -j 4 --seed 4 -l <idioma> --text "<texto>"`), convertida a MP3 de 160 kb/s:
+
+| Idioma (`-l`) | Texto | Audio |
+|---|---|---|
+| Español (`spanish`) | Hola, mi nombre es Cristián, y esta es una prueba de síntesis en español. | [▶ spanish.mp3](docs/demo/spanish.mp3?raw=true) |
+| Inglés (`english`) | Hello, my name is Cristián, and this is a synthesis test in English. | [▶ english.mp3](docs/demo/english.mp3?raw=true) |
+| Alemán (`german`) | Hallo, mein Name ist Cristián, und dies ist ein Synthesetest auf Deutsch. | [▶ german.mp3](docs/demo/german.mp3?raw=true) |
+| Chino (`chinese`) | 你好，我叫 Cristián，这是我用中文进行的合成测试。 | [▶ chinese.mp3](docs/demo/chinese.mp3?raw=true) |
+| Japonés (`japanese`) | こんにちは、私の名前はクリスチャンです。これは日本語での合成テストです。 | [▶ japanese.mp3](docs/demo/japanese.mp3?raw=true) |
+| Francés (`french`) | Bonjour, je m'appelle Cristián, et ceci est un test de synthèse en français. | [▶ french.mp3](docs/demo/french.mp3?raw=true) |
+| Coreano (`korean`) | 안녕하세요, 제 이름은 Cristián입니다. 이것은 한국어 합성 테스트입니다. | [▶ korean.mp3](docs/demo/korean.mp3?raw=true) |
+| Ruso (`russian`) | Здравствуйте, меня зовут Кристиан, и это тест синтеза на русском языке. | [▶ russian.mp3](docs/demo/russian.mp3?raw=true) |
+| Italiano (`italian`) | Ciao, mi chiamo Cristián, e questo è un test di sintesi in italiano. | [▶ italian.mp3](docs/demo/italian.mp3?raw=true) |
+| Portugués (`portuguese`) | Olá, meu nome é Cristián, e este é um teste de síntese em português. | [▶ portuguese.mp3](docs/demo/portuguese.mp3?raw=true) |
 
 > **Modelo soportado (`Qwen3-TTS 0.6B Base`)**: este motor ejecuta exclusivamente el checkpoint **Qwen3-TTS `0.6B` Base**; cualquier otro se rechaza al cargar. Al cargar un modelo, `config.json` valida automáticamente esta geometría (`HIDDEN_SIZE=1024`, `28` capas Talker, `5` capas Code Predictor).
 
@@ -178,7 +195,7 @@ cargo build -p qwen-app --release
 ./target/release/qwen_tts -d models/qwen3-tts-0.6b-base -j 4 --seed 4 -l English --text "Hello, world!" -o output.wav
 ```
 
-> **Nota**: sin `--load-voice` ni `--ref-audio`, el motor habla con la voz `default` incorporada (la CLI imprime `Voz: default` en `stderr`). Sin `-l`, el idioma es el de la voz cargada o, si no tiene, español. Los valores por defecto de muestreo son `temperature = 0.45` y `seed = 4`.
+> **Nota**: sin `--load-voice` ni `--ref-audio`, el motor habla con la voz `default` incorporada (la CLI imprime `Voz: default` en `stderr`). Esa voz está clonada de una grabación en español, así que con `-l English` estos ejemplos ya son síntesis cross-lingual. Sin `-l`, el idioma es el de la voz cargada o, si no tiene, español. Los valores por defecto de muestreo son `temperature = 0.45` y `seed = 4`.
 
 ### 2. Clonación de voz
 
@@ -207,7 +224,7 @@ Inicia el servidor en `127.0.0.1:8080` con 4 hilos:
 ./target/release/qwen_tts -d models/qwen3-tts-0.6b-base -j 4 --serve 8080
 ```
 
-El servidor sin `--load-voice` usa la voz `default`; con `--load-voice mi_voz.qvoice` usa esa voz. El campo `voice` de las peticiones es opcional y, si viene, debe coincidir con el nombre de la voz cargada (si no, responde `400`); `GET /v1/voices` devuelve la voz cargada.
+El servidor sin `--load-voice` usa la voz `default`; con `--load-voice mi_voz.qvoice` usa esa voz. El idioma se elige en cada petición con el campo `language`: los ejemplos de abajo hacen hablar en inglés a la voz `default`, clonada de una grabación en español. El campo `voice` de las peticiones es opcional y, si viene, debe coincidir con el nombre de la voz cargada (si no, responde `400`); `GET /v1/voices` devuelve la voz cargada.
 
 Envía peticiones síncronas (WAV completo) o en *streaming* (PCM `s16le` 24 kHz mono):
 
