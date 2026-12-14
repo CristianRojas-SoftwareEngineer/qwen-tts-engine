@@ -4,6 +4,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
+### Corregido
+
+- **Referencia con frecuencia de 0 Hz:** `--ref-audio` y `clone_voice` la rechazan como formato no admitido, con el mensaje que nombra los formatos admitidos, en lugar de fallar en el remuestreador con un error interno. Un archivo que termina antes de lo que declara su cabecera sigue aceptándose y se usa el audio que contiene; ahora el contrato y una prueba lo garantizan. [ADR-009](docs/adr/009-reference-audio-input.md).
+
 ### Añadido
 
 - **Decisión de acotación de idiomas (ADR-010):** el diseño, la medición y la documentación se acotan a español e inglés por coste de evaluación, mientras el contrato acepta los diez idiomas del modelo y la voz clonada sintetiza en cualquiera de ellos con solo cambiar el idioma pedido. Verificado a la escucha con la voz `default` en los diez idiomas; extender el producto a los diez no requiere rediseño, solo mediciones y documentación. [ADR-010](docs/adr/010-acotacion-de-idiomas.md).

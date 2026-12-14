@@ -11,9 +11,9 @@ use qwen_core::config::{DEFAULT_LANGUAGE_ID, MEL_DIM, SAMPLE_RATE};
 use qwen_core::QVoiceFile;
 use qwen_kernels::ComputeRuntime;
 
-use crate::reference_audio::load_reference_audio;
 use crate::error::EngineError;
 use crate::model::Model06B;
+use crate::reference_audio::load_reference_audio;
 use crate::voice_clone::{mel_spectrogram, speaker_encoder_forward};
 
 /// x-vector de la voz `default` incorporada (1024 `f32` little-endian).

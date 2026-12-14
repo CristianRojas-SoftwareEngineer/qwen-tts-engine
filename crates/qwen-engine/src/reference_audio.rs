@@ -11,7 +11,9 @@
 //! FLAC, MP3, Ogg Vorbis y M4A (AAC y ALAC). Opus y vídeo quedan fuera. La
 //! mezcla a mono promedia los canales salvo que su correlación sea negativa o
 //! que uno quede más de 20 dB por debajo del otro, en cuyo caso se toma el
-//! canal de mayor RMS. No hay recorte de silencios, eliminación de componente
+//! canal de mayor RMS. Un archivo que termina antes de lo que declara su
+//! cabecera se decodifica hasta donde llega; una frecuencia de muestreo de 0 Hz
+//! se rechaza. No hay recorte de silencios, eliminación de componente
 //! continua ni cuantización: las muestras llegan al mel tal cual las deja el
 //! remuestreo síncrono de 1024 puntos con ventana BlackmanHarris2.
 
@@ -52,7 +54,9 @@ fn unsupported(path: &Path, detail: &str) -> EngineError {
 
 /// Decodifica el primer canal de audio puro a `f32` entrelazado, con su
 /// frecuencia y número de canales. Rechaza contenedores con pistas que no
-/// sean de audio, formatos no admitidos y archivos vacíos o corruptos.
+/// sean de audio, formatos no admitidos, archivos vacíos o corruptos y una
+/// frecuencia de muestreo de 0 Hz. Un archivo cortado antes de lo que declara su
+/// cabecera se decodifica hasta donde llega.
 fn decode_interleaved(path: &Path) -> Result<(Vec<f32>, u32, usize), EngineError> {
     let file = File::open(path).map_err(|e| {
         EngineError::InvalidArg(format!(
@@ -119,7 +123,9 @@ fn decode_interleaved(path: &Path) -> Result<(Vec<f32>, u32, usize), EngineError
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
-            Err(SymphoniaError::IoError(ref e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+            Err(SymphoniaError::IoError(ref e))
+                if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
                 break;
             }
             Err(e) => {
@@ -146,6 +152,12 @@ fn decode_interleaved(path: &Path) -> Result<(Vec<f32>, u32, usize), EngineError
     let _ = decoder.finalize();
 
     let rate = rate.ok_or_else(|| unsupported(path, "no se decodificó ninguna muestra"))?;
+    if rate == 0 {
+        return Err(unsupported(
+            path,
+            "declara una frecuencia de muestreo de 0 Hz",
+        ));
+    }
     let channels = channels.unwrap_or(0);
     if channels == 0 || interleaved.is_empty() {
         return Err(unsupported(path, "no se decodificó ninguna muestra"));

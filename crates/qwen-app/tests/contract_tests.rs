@@ -571,6 +571,61 @@ fn contract_with_model() {
     );
     assert!(!out.exists(), "referencia de vídeo: no debe dejar archivo");
 
+    // 2b. Un WAV que declara una frecuencia de 0 Hz sale con 1 antes de cargar el modelo.
+    let ref_bytes = fs::read(&ref24).unwrap();
+    let mut zero_rate = ref_bytes.clone();
+    zero_rate[24..32].copy_from_slice(&[0u8; 8]);
+    let zero_rate_path = tmp.join("frecuencia0.wav");
+    fs::write(&zero_rate_path, &zero_rate).unwrap();
+    let out = tmp.join("frecuencia0.qvoice");
+    let (code, elapsed) = run(
+        &[
+            "-d",
+            &model,
+            "--ref-audio",
+            &zero_rate_path.to_string_lossy(),
+            "--save-voice",
+            &out.to_string_lossy(),
+        ],
+        &[],
+        Duration::from_secs(30),
+    );
+    assert_eq!(code, Some(1), "referencia de 0 Hz");
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "referencia de 0 Hz: tardó {elapsed:?}"
+    );
+    assert!(!out.exists(), "referencia de 0 Hz: no debe dejar archivo");
+
+    // 2c. Un WAV cuya cabecera declara más datos de los que contiene se acepta y se
+    // clona con el audio disponible.
+    let mut truncated = ref_bytes;
+    let declared = ((truncated.len() - 44) * 2) as u32;
+    truncated[4..8].copy_from_slice(&(36 + declared).to_le_bytes());
+    truncated[40..44].copy_from_slice(&declared.to_le_bytes());
+    let truncated_path = tmp.join("truncada.wav");
+    fs::write(&truncated_path, &truncated).unwrap();
+    let out = tmp.join("truncada.qvoice");
+    let (code, _) = run(
+        &[
+            "-d",
+            &model,
+            "-S",
+            "--ref-audio",
+            &truncated_path.to_string_lossy(),
+            "--save-voice",
+            &out.to_string_lossy(),
+        ],
+        &[],
+        Duration::from_secs(300),
+    );
+    assert_eq!(code, Some(0), "referencia truncada");
+    assert_eq!(
+        fs::metadata(&out).map(|m| m.len()).ok(),
+        Some(4116),
+        "referencia truncada: debe dejar un .qvoice v7"
+    );
+
     // 3. Clonado con --watch-stdin y la entrada abierta hasta que el proceso termina.
     let voice_ok = tmp.join("clon.qvoice");
     let mut cmd = command(&[

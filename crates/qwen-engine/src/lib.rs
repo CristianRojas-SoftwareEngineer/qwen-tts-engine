@@ -26,9 +26,9 @@ pub mod voice_clone;
 pub use audio::{
     encode_wav_bytes, write_wav, AudioSink, EdgeRampSink, MemorySink, PcmWrite, StdoutWriter,
 };
-pub use reference_audio::load_reference_audio;
 pub use error::EngineError;
 pub use model::{AbortHandle, Model06B, SessionScratch, SynthesisTiming};
+pub use reference_audio::load_reference_audio;
 pub use request::{
     SynthesisRequest, DEFAULT_CHUNK_FRAMES, DEFAULT_COMPOSE_PAUSE_S, DEFAULT_MAX_FRAMES,
     MAX_CHUNK_FRAMES, MIN_CHUNK_FRAMES,
