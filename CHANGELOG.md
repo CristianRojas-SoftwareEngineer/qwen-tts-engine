@@ -4,9 +4,7 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 
 ## [No publicado]
 
-### Corregido
-
-- **Referencia con frecuencia de 0 Hz:** `--ref-audio` y `clone_voice` la rechazan como formato no admitido, con el mensaje que nombra los formatos admitidos, en lugar de fallar en el remuestreador con un error interno. Un archivo que termina antes de lo que declara su cabecera sigue aceptándose y se usa el audio que contiene; ahora el contrato y una prueba lo garantizan. [ADR-009](docs/adr/009-reference-audio-input.md).
+## [2.1.2] — 2026-12-13
 
 ### Añadido
 
@@ -14,6 +12,10 @@ Cambios de cada versión de **Qwen TTS Engine** (`qwen-tts-engine`) que afectan 
 - **Narrativa del README:** la cabecera y el párrafo introductorio presentan la propuesta del motor —clonar una voz desde 5 s de habla y hacerla hablar en diez idiomas, en tiempo real, solo en CPU, sin GPU, sin nube y sin coste— y «Alcance y capacidades» la ordena en tres puntos: clonación zero-shot y síntesis cross-lingual (español e inglés medidos, los otros ocho comprobados a la escucha), tiempo real en CPU en local con enlace a sus requisitos, y binario nativo con tres interfaces de integración. La sección de clonación incluye un ejemplo de la misma voz en otro idioma.
 - **Demostración cross-lingual en el README:** «Una voz, diez idiomas» enlaza diez audios (`assets/demo/`) de la voz `default` diciendo la misma frase en los diez idiomas del contrato, y los ejemplos de la CLI y del servidor señalan que su voz `default`, clonada en español, ya habla en inglés.
 - **Documentación sincronizada con el estado vigente:** el baseline declara que la velocidad heredada de la 2.0.0 se midió con la voz de esa versión y nombra el instrumento de ASR solo por su modelo; el plan de verificación usa el nombre vigente del workflow de pruebas y describe el rechazo de una referencia con vídeo y la prueba de regeneración de la voz `default`; la arquitectura lista el módulo `reference_audio`; el contrato, la especificación y el corpus del baseline enlazan la acotación de idiomas del ADR-010; el contrato numérico incluye los audios de `assets/demo/` entre lo que se regenera cuando cambia el audio.
+
+### Corregido
+
+- **Referencia con frecuencia de 0 Hz:** `--ref-audio` y `clone_voice` la rechazan como formato no admitido, con el mensaje que nombra los formatos admitidos, en lugar de fallar en el remuestreador con un error interno. Un archivo que termina antes de lo que declara su cabecera sigue aceptándose y se usa el audio que contiene; ahora el contrato y una prueba lo garantizan. [ADR-009](docs/adr/009-reference-audio-input.md).
 
 ## [2.1.1] — 2026-12-11
 
@@ -166,7 +168,8 @@ Sin cambios en el binario ni en el audio.
 
 Primera versión publicada: CLI `qwen_tts`, servidor HTTP (`--serve`) y clonación de voz a `.qvoice` v6 para Qwen3-TTS 0.6B Base, con binarios para Windows x86_64, Linux x86_64, Linux ARM64 y macOS ARM64.
 
-[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.1...HEAD
+[No publicado]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/CristianRojas-SoftwareEngineer/qwen-tts-engine/compare/v1.6.0...v2.0.0
